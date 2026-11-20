@@ -2,9 +2,10 @@
 // 溯源:任务 02(注释体系存量收敛一期,头注四要素核对补齐)
 // 拍板:流式中途切会话为合法操作——旧请求跑完,回复由 activeSessionId 守卫丢弃(不中断新会话)
 // 约束:abortController 生命周期封闭于本层,onScopeDispose 自动中止在途请求;组件只消费返回的 api
-import type { ChatMessage, SessionItem } from '@/types/chat'
+import type { ChatImageData, ChatMessage, SessionItem } from '@/types/chat'
 import { chatQwenStream } from '@/api/chat'
-import { resolveModelRouting } from '@/composables/useAiModel'
+import { resolveModelRouting, useAiModel } from '@/composables/useAiModel'
+import { toOpenAIMessage } from '@/nightlab/multimodal'
 import { useConversationStore } from '@/store/conversation'
 import { useProviderStore } from '@/store/provider'
 
@@ -13,6 +14,8 @@ const systemMessage: ChatMessage = { role: 'assistant', content: '你是一位�
 export function useConversationChat(store: ReturnType<typeof useConversationStore>) {
   // 访客自配供应商(批3):当前模型为访客模型时随请求透传,内置模型 passthrough=null 走 env 默认(零回归)
   const providerStore = useProviderStore()
+  // F3(夜循环试点①):当前模型能力标签(软提示用,store 未暴露 modelList 故此处自取)
+  const { modelList } = useAiModel()
 
   const inputText = ref('')
   const isStreaming = ref(false)
@@ -44,9 +47,10 @@ export function useConversationChat(store: ReturnType<typeof useConversationStor
 
   const requestReply = async () => {
     const messages = store.currentSession.messages || []
+    // F2(夜循环试点①):带图 user 消息经 toOpenAIMessage 转 content array,无图消息输出与 {role, content} 一致(零回归)
     const historyMessages = messages
       .filter(({ error, interrupted }) => !error && !interrupted)
-      .map(({ role, content }) => ({ role, content }))
+      .map(toOpenAIMessage)
     const requestMessages = [systemMessage, ...historyMessages]
 
     isStreaming.value = true
@@ -100,14 +104,29 @@ export function useConversationChat(store: ReturnType<typeof useConversationStor
     }
   }
 
-  const sendMessage = async () => {
+  // F2(夜循环试点①):sendMessage 可携带压缩后图片;有图无文也允许发送(视觉模型纯图提问)
+  const sendMessage = async (images?: ChatImageData[]) => {
     const sendText = inputText.value.trim()
-    if (!sendText || isStreaming.value) return
+    const sendImages = images?.length ? images : undefined
+    if ((!sendText && !sendImages) || isStreaming.value) return
+
+    // F3 软提示:当前模型无视觉标签时提醒(启发式不硬拦,误拦比漏发伤体验)
+    if (sendImages) {
+      const model = modelList.value.find(item => item.modelKey === store.currentModelKey)
+      if (model?.capabilities && !model.capabilities.vision) {
+        ElMessage.warning('当前模型可能不支持图片，或无法解析图片内容')
+      }
+    }
 
     inputText.value = ''
     errorMsg.value = ''
 
-    const userMsg: ChatMessage = { role: 'user', content: sendText, time: new Date() }
+    const userMsg: ChatMessage = {
+      role: 'user',
+      content: sendText,
+      time: new Date(),
+      images: sendImages,
+    }
 
     if (firstMessage.value) {
       const newSessionData: SessionItem = {

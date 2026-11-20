@@ -31,6 +31,20 @@ const reasoningSummary = computed(() => (props.streaming ? '🤔 思考中...' :
         <summary>{{ reasoningSummary }}</summary>
         <div class="cv-message-item__reasoning-content">{{ message.reasoning }}</div>
       </details>
+      <!-- F2(夜循环试点①):user 消息图片缩略图,点击 el-image 内置放大预览 -->
+      <div v-if="message.images?.length" class="cv-message-item__images">
+        <el-image
+          v-for="(img, idx) in message.images"
+          :key="img.id"
+          class="cv-message-item__image"
+          :src="img.dataUrl"
+          :alt="img.name"
+          fit="cover"
+          :preview-src-list="message.images.map(i => i.dataUrl)"
+          :initial-index="idx"
+          preview-teleported
+        />
+      </div>
       <div class="cv-message-item__text">
         {{ displayText }}
         <span v-if="streaming" class="cv-message-item__cursor">|</span>
@@ -85,6 +99,21 @@ const reasoningSummary = computed(() => (props.streaming ? '🤔 思考中...' :
   &__text {
     white-space: pre-wrap;
     overflow-wrap: break-word;
+  }
+
+  // F2(夜循环试点①):图片缩略网格
+  &__images {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  &__image {
+    width: 96px;
+    height: 96px;
+    border-radius: 6px;
+    cursor: zoom-in;
   }
 
   &__cursor {
