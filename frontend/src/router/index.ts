@@ -47,6 +47,14 @@ const asyncRoutes: RouteRecordRaw[] = [
     meta: { title: 'AI 供应商设置' },
   },
   {
+    // 文件管理(F5 夜循环试点① 2026-11-21):归档 .md 文件的树形浏览+查看/编辑,与 F4 落档目录联动;
+    // 顶层整页同 /ai-provider 惯例(SettingLayout 无 router-view)
+    path: '/files',
+    name: 'FileManager',
+    component: () => import('@/nightlab/FileManagerPage.vue'),
+    meta: { title: '文件管理' },
+  },
+  {
     path: '/',
     redirect: '/conversation',
     // component: DocuLayout,
