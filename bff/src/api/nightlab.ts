@@ -67,7 +67,12 @@ export const voiceTranscribe = async (req: Request, res: Response) => {
           content: [
             {
               type: "input_audio",
-              input_audio: { data: audio.toString("base64"), format: "wav" },
+              // 百炼实测(2026-11-21 端到端):纯 base64 报「URL does not appear to be valid」
+              // (data 被当 URL 解析),须用 data URI 形态(R3)
+              input_audio: {
+                data: `data:audio/wav;base64,${audio.toString("base64")}`,
+                format: "wav",
+              },
             },
             {
               type: "text",

@@ -45,12 +45,16 @@ declare module 'vue' {
     ElTabs: typeof import('element-plus/es')['ElTabs']
     ElTag: typeof import('element-plus/es')['ElTag']
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
+    ElTree: typeof import('element-plus/es')['ElTree']
     ElUpload: typeof import('element-plus/es')['ElUpload']
     LoadingSpinner: typeof import('./../components/LoadingSpinner.vue')['default']
     MomentsList: typeof import('./../components/MomentsList.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     VirtualList: typeof import('./../components/VirtualList.vue')['default']
+  }
+  export interface GlobalDirectives {
+    vLoading: typeof import('element-plus/es')['ElLoadingDirective']
   }
 }
 
@@ -89,6 +93,7 @@ declare global {
   const ElTabs: (typeof import('element-plus/es'))['ElTabs']
   const ElTag: (typeof import('element-plus/es'))['ElTag']
   const ElTooltip: (typeof import('element-plus/es'))['ElTooltip']
+  const ElTree: (typeof import('element-plus/es'))['ElTree']
   const ElUpload: (typeof import('element-plus/es'))['ElUpload']
   const LoadingSpinner: (typeof import('./../components/LoadingSpinner.vue'))['default']
   const MomentsList: (typeof import('./../components/MomentsList.vue'))['default']
