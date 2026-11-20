@@ -1,3 +1,9 @@
+/** 模型能力标签(F3,夜循环试点①):启发式推断,仅供 UI 徽章与软提示,不作硬拦截 */
+export interface ModelCapabilities {
+  vision: boolean
+  audio: boolean
+}
+
 /** AI模型基础类型 */
 export interface AiModelItem {
   // 唯一标识（用于存储、接口传参、下拉value）
@@ -11,6 +17,8 @@ export interface AiModelItem {
   // 图标标识（可存图片url/图标class）
   icon?: string
   greeting?: string
+  // 能力标签(F3):内置模型由静态表标注,访客模型由关键词规则推断;缺省=未知(不显示徽章)
+  capabilities?: ModelCapabilities
 }
 
 /** 全部可选AI模型列表（2026-11-05 模型轮换：百炼系 10 模型，各 100 万 Token 限免 90 天；
