@@ -77,7 +77,9 @@ onBeforeUnmount(() => {
       {{
         submitting
           ? '识别中…'
-          : `录音中 ${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+          : recorder
+            ? `录音中 ${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+            : '连接麦克风中…(请在浏览器授权)'
       }}
     </span>
     <el-button size="small" :icon="Close" @click="cancel">取消</el-button>

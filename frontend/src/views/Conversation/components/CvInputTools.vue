@@ -57,13 +57,15 @@ const capabilityTags = (item: AiModelItem) => {
 
 <template>
   <footer class="cv-input-tools">
+    <!-- v-if(非 main 版占位期的 v-show):挂载=开始会话(语音开麦/上传选图),关闭=销毁停麦——
+         v-show 会让 CvVoiceRecorder 在页面加载时就 onMounted 请求麦克风权限(夜循环自测发现的设计缺陷) -->
     <cv-upload-entry
-      v-show="uploadOpen"
+      v-if="uploadOpen"
       v-model:images="pendingImages"
       class="cv-input-tools__extend"
     />
     <cv-voice-recorder
-      v-show="recording"
+      v-if="recording"
       class="cv-input-tools__extend"
       @close="recording = false"
       @transcribed="onTranscribed"
