@@ -1,8 +1,12 @@
-<!-- 语音收音态(F1 夜循环试点①):声波动效+计时+取消/完成;挂载即开录,完成→转写→回填输入框 -->
+<!-- 语音收音态(F1+v2 通道系统):声波动效+计时+当前通道名+取消/完成;完成→通道转写(自动降级)→回填输入框 -->
 <script setup lang="ts">
 import { Close, Microphone } from '@element-plus/icons-vue'
 import { createVoiceRecorder, type VoiceRecorderHandle } from '@/nightlab/voiceRecorder'
-import { transcribeVoice } from '@/nightlab/api'
+import {
+  addChannelUsage,
+  getSelectedChannel,
+  transcribeWithFallback,
+} from '@/nightlab/voiceChannels'
 
 // 挂载/收起由 CvInputTools v-show 控制;转写结果回填输入框(不自动发送,主权留用户——方案 D2)
 const emit = defineEmits<{ close: []; transcribed: [text: string] }>()
@@ -11,6 +15,7 @@ const recorder = ref<VoiceRecorderHandle | null>(null)
 const seconds = ref(0)
 const submitting = ref(false)
 const startError = ref('')
+const channel = getSelectedChannel()
 
 const MAX_SECONDS = 60 // 防呆上限:超时自动完成
 let timer: ReturnType<typeof setInterval> | null = null
@@ -21,11 +26,14 @@ const finish = async () => {
   stopTimer()
   try {
     const wav = await recorder.value.stop()
-    const text = await transcribeVoice(wav)
-    if (text) emit('transcribed', text)
+    const result = await transcribeWithFallback(wav, (from, to) => {
+      ElMessage.warning(`通道「${from.name}」识别失败，已自动切换到「${to.name}」重试`)
+    })
+    // 无官方计时的通道按录音秒本地累计(介绍卡标注「本地累计」)
+    if (result.durationSec === undefined) addChannelUsage(result.channel.id, seconds.value)
+    if (result.text) emit('transcribed', result.text)
     else ElMessage.warning('没有识别到语音内容')
   } catch (error) {
-    // 主路失败提示降级口径(方案 D1):Web Speech API 降级实现列后续增强
     ElMessage.error(error instanceof Error ? error.message : '语音识别失败')
   } finally {
     submitting.value = false
@@ -81,6 +89,7 @@ onBeforeUnmount(() => {
             ? `录音中 ${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
             : '连接麦克风中…(请在浏览器授权)'
       }}
+      <span class="cv-voice-recorder__channel">{{ channel.name }}</span>
     </span>
     <el-button size="small" :icon="Close" @click="cancel">取消</el-button>
     <el-button size="small" type="primary" :loading="submitting" @click="finish">完成</el-button>
@@ -117,6 +126,12 @@ onBeforeUnmount(() => {
     font-size: 13px;
     color: var(--el-text-color-secondary);
     font-variant-numeric: tabular-nums;
+  }
+
+  &__channel {
+    display: block;
+    font-size: 11px;
+    color: var(--el-text-color-placeholder);
   }
 }
 

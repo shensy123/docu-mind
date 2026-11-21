@@ -55,6 +55,14 @@ const asyncRoutes: RouteRecordRaw[] = [
     meta: { title: '文件管理' },
   },
   {
+    // 语音 v2 通道选择器(批5b-1 2026-11-22):介绍卡(实时性/额度/已用时长官方或本地口径)+单选;
+    // 顶层整页同 /ai-provider 惯例(SettingLayout 无 router-view)
+    path: '/voice-channels',
+    name: 'VoiceChannelSetting',
+    component: () => import('@/views/DocuSetting/VoiceChannel.vue'),
+    meta: { title: '语音通道设置' },
+  },
+  {
     path: '/',
     redirect: '/conversation',
     // component: DocuLayout,

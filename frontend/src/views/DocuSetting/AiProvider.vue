@@ -177,6 +177,8 @@ const probeModels = async () => {
         <el-button :icon="Back" text @click="router.push('/conversation')">返回对话</el-button>
         <h1 class="ai-provider__title">AI 供应商设置</h1>
         <span class="ai-provider__spacer" />
+        <!-- 语音 v2 通道选择器入口(批5b-1) -->
+        <el-button text @click="router.push('/voice-channels')">语音通道设置</el-button>
       </header>
 
       <el-alert

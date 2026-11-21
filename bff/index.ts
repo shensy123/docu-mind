@@ -9,6 +9,7 @@ import { chatQwenStream } from "./src/api/chat.ts";
 import { listModels } from "./src/api/models.ts";
 import sessionsRouter from "./src/api/sessions.ts";
 import { voiceTranscribe, archiveRouter } from "./src/api/nightlab.ts";
+import { voiceAsrHandler } from "./src/api/voiceAsr.ts";
 
 // dotenv.config();
 
@@ -55,6 +56,8 @@ app.use("/sessions", sessionsRouter);
 
 // 夜循环试点①(2026-11-21):F1 语音转写(raw body,免 multipart 依赖) + F4/F5 归档文件管理
 app.post("/chat/voice", express.raw({ type: () => true, limit: "20mb" }), voiceTranscribe);
+// 语音 v2 通道①(批5b-1):百炼 paraformer-realtime-v2 WS 整段转写(BFF 内流式聚合)
+app.post("/voice/asr", express.raw({ type: () => true, limit: "20mb" }), voiceAsrHandler);
 app.use("/archive", archiveRouter);
 
 // 根路径提供简单状态，避免浏览器访问 '/' 时看到 404 页面
