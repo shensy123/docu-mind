@@ -66,6 +66,13 @@ export const resample = (pcm: Int16Array, from: number, to: number): Int16Array 
 
 /** 开始录音:getUserMedia + AudioContext(优先指定 16k) + ScriptProcessor 采集 */
 export const createVoiceRecorder = async (): Promise<VoiceRecorderHandle> => {
+  // 安全上下文守卫:getUserMedia 仅在 https/localhost 可用,局域网 IP 明文访问时
+  // navigator.mediaDevices 为 undefined(非权限问题),给可操作的指引而非裸报错
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error(
+      '当前页面无法使用麦克风——请用 localhost 或 https 访问（局域网 IP 的 http 访问不受浏览器信任）'
+    )
+  }
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
   })

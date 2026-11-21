@@ -1,6 +1,6 @@
 <!-- ＋展开的上传入口区(F2 夜循环试点①):添加图片 + 待发缩略条(可移除);展开/收起由 CvInputTools v-show 控制 -->
 <script setup lang="ts">
-import { Plus } from '@element-plus/icons-vue'
+import { Close, Plus } from '@element-plus/icons-vue'
 import type { ChatImageData } from '@/types/chat'
 import { compressImage, MAX_IMAGES_PER_SEND } from '@/nightlab/multimodal'
 
