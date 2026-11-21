@@ -1,13 +1,7 @@
 <!-- 消息窗口:欢迎 + 历史 + 流式(均走 CvMessageItem)+ 错误条。滚动目标为 BasicScrollContainer 的 wrapRef -->
 <!-- 5a-2(批5a):流式滚动控制——用户上滚暂停自动跟底(用户行为优先),滚回底部或点回底按钮恢复;按钮悬于输入框上方正中央 -->
 <script setup lang="ts">
-import {
-  ArrowDown,
-  ChatDotRound,
-  Clock,
-  DocumentChecked,
-  FolderOpened,
-} from '@element-plus/icons-vue'
+import { ArrowDown, ChatDotRound, Clock, Download, FolderOpened } from '@element-plus/icons-vue'
 import type { ChatMessage } from '@/types/chat'
 import BasicScrollContainer from '@/components/common/BasicScrollContainer.vue'
 import CvMessageItem from './CvMessageItem.vue'
@@ -51,7 +45,7 @@ const showWelcome = computed(() => !props.messages.length && !streamingMessage.v
 // 功能导览条目(图标+名称+一句话),灰色小字提醒可善用的四个能力
 const welcomeFeatures = [
   { icon: ChatDotRound, name: '自由对话', desc: '多模型接入，设置里可自配供应商' },
-  { icon: DocumentChecked, name: '总结落档', desc: '聊完一键生成文档归档' },
+  { icon: Download, name: '总结落档', desc: '聊完一键生成文档归档' },
   { icon: Clock, name: '临时会话', desc: '不留痕，聊完即走' },
   { icon: FolderOpened, name: '文件管理', desc: '归档文件随时查看与编辑' },
 ]

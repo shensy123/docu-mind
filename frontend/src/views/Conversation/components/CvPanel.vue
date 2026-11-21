@@ -1,6 +1,6 @@
 <!-- 聊天区容器(垂直):标题行 + 消息窗口(CvMessages) + 输入工具条(CvInputTools)。流式编排在 useConversationChat,状态在 store/conversation.ts -->
 <script setup lang="ts">
-import { Plus, Clock, DocumentChecked, FolderOpened } from '@element-plus/icons-vue'
+import { ChatDotRound, Clock, Download, Expand, Fold, FolderOpened } from '@element-plus/icons-vue'
 import BasicLayout from '@/components/common/BasicLayout.vue'
 import CvMessages from './CvMessages.vue'
 import CvInputTools from './CvInputTools.vue'
@@ -8,6 +8,13 @@ import ArchiveDialog from '@/nightlab/ArchiveDialog.vue'
 import { useConversationStore } from '@/store/conversation'
 import { useAiModel } from '@/composables/useAiModel'
 import { useConversationChat } from '@/composables/useConversationChat'
+
+// 复测⑤(批5a):侧栏收展——按钮在本组件标题行最左,CvSidebar 依 sidebarCollapsed 完全收起
+interface Props {
+  sidebarCollapsed?: boolean
+}
+const props = withDefaults(defineProps<Props>(), { sidebarCollapsed: false })
+const emit = defineEmits<{ 'toggle-sidebar': [] }>()
 
 const store = useConversationStore()
 const { modelList } = useAiModel()
@@ -55,6 +62,13 @@ const newSession = () => store.openEmptySession()
 <template>
   <basic-layout direction="vertical" class="cv-panel">
     <header class="cv-panel__header">
+      <!-- 复测⑤:侧栏收展按钮(标题最左,二态图标);展开=Fold 收起 / 收起=Expand 展开 -->
+      <el-tooltip :content="props.sidebarCollapsed ? '展开会话列表' : '收起会话列表'">
+        <el-icon class="cv-panel__action" @click="emit('toggle-sidebar')">
+          <Fold v-if="!props.sidebarCollapsed" />
+          <Expand v-else />
+        </el-icon>
+      </el-tooltip>
       <h1 class="cv-panel__title">{{ title }}</h1>
       <div class="cv-panel__actions">
         <el-tooltip content="总结落档">
@@ -63,7 +77,7 @@ const newSession = () => store.openEmptySession()
             :class="{ 'is-disabled': !messages.length }"
             @click="messages.length && (archiveVisible = true)"
           >
-            <DocumentChecked />
+            <Download />
           </el-icon>
         </el-tooltip>
         <el-tooltip content="文件管理">
@@ -75,7 +89,7 @@ const newSession = () => store.openEmptySession()
           <el-icon class="cv-panel__action" @click="onTemporaryChat"><Clock /></el-icon>
         </el-tooltip>
         <el-tooltip content="开启新对话">
-          <el-icon class="cv-panel__action" @click="newSession"><Plus /></el-icon>
+          <el-icon class="cv-panel__action" @click="newSession"><ChatDotRound /></el-icon>
         </el-tooltip>
       </div>
     </header>

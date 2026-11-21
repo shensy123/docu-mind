@@ -1,14 +1,11 @@
-<!-- 侧边栏容器:BasicCollapse 包裹(展开 260px / 折叠 36px 图标栏),展开态=标题行+CvMenu(弹性滚动区)+CvSetting(固定底栏),折叠态=图标列(展开+新会话) -->
+<!-- 侧边栏容器:BasicCollapse 包裹(展开 260px / 折叠 0px 完全收起),展开态=标题行+CvMenu(弹性滚动区)+CvSetting(固定底栏) -->
+<!-- 复测⑤(批5a):收展按钮挪 CvPanel 标题行,折叠态不再留 36px 图标栏(rail 删除);collapsed 由 CvIndex 持有(v-model) -->
 <script setup lang="ts">
-import { Fold, Expand, Plus } from '@element-plus/icons-vue'
 import BasicCollapse from '@/components/common/BasicCollapse.vue'
 import CvMenu from './CvMenu.vue'
 import CvSetting from './CvSetting.vue'
-import { useConversationStore } from '@/store/conversation'
 
-const store = useConversationStore()
-const collapsed = ref(false)
-const newSession = () => store.openEmptySession()
+const collapsed = defineModel<boolean>('collapsed', { default: false })
 </script>
 
 <template>
@@ -16,25 +13,18 @@ const newSession = () => store.openEmptySession()
   <basic-collapse
     v-model:collapsed="collapsed"
     width="260px"
-    collapsed-width="36px"
+    collapsed-width="0px"
     side="left"
     class="cv-sidebar shadow"
   >
-    <!-- 折叠/新会话入口已内置于两种形态内,外缘切换图标弃用:插槽置空并隐藏其容器 -->
+    <!-- 外缘切换图标弃用(收展在 CvPanel 标题行):插槽置空并隐藏其容器 -->
     <template #icon><span /></template>
-    <!-- 展开态:标题行(折叠按钮+「会话」) + 会话列表 + 底栏 -->
-    <div v-if="!collapsed" class="cv-sidebar__inner">
+    <div class="cv-sidebar__inner">
       <div class="cv-sidebar__header">
         <span class="cv-sidebar__title">会话列表</span>
-        <el-icon class="cv-sidebar__toggle" @click="collapsed = true"><Fold /></el-icon>
       </div>
       <cv-menu class="cv-sidebar__menu" />
       <cv-setting />
-    </div>
-    <!-- 折叠态:36px 图标栏(展开侧栏 + 新会话) -->
-    <div v-else class="cv-sidebar__rail">
-      <el-icon class="cv-sidebar__rail-icon" @click="collapsed = false"><Expand /></el-icon>
-      <el-icon class="cv-sidebar__rail-icon" @click="newSession"><Plus /></el-icon>
     </div>
   </basic-collapse>
 </template>
@@ -43,6 +33,11 @@ const newSession = () => store.openEmptySession()
 // 外缘切换图标已弃用,隐藏其容器(避免残留占位与不可见点击区)
 .cv-sidebar :deep(.basic-collapse__icon) {
   display: none;
+}
+
+// 完全收起(0px)后阴影会留一条纵向影线,折叠态去阴影
+.cv-sidebar.is-collapsed {
+  box-shadow: none;
 }
 
 .cv-sidebar__inner {
@@ -55,20 +50,8 @@ const newSession = () => store.openEmptySession()
 .cv-sidebar__header {
   display: flex;
   align-items: center;
-  justify-content: space-between; // 标题与折叠图标两端对齐（2026-11-05 用户拍板）
   gap: 8px;
   padding-bottom: 8px;
-}
-
-.cv-sidebar__toggle,
-.cv-sidebar__rail-icon {
-  font-size: 16px;
-  color: var(--el-text-color-secondary);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--el-color-primary);
-  }
 }
 
 .cv-sidebar__title {
@@ -82,14 +65,5 @@ const newSession = () => store.openEmptySession()
   flex-grow: 1;
   flex-basis: 0;
   min-height: 0;
-}
-
-.cv-sidebar__rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  height: 100%;
-  padding: 12px 0;
 }
 </style>

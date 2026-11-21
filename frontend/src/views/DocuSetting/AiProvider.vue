@@ -12,7 +12,10 @@ import {
   type ProviderModelItem,
 } from '@/types/chat/aiProvider'
 import { useProviderStore } from '@/store/provider'
+import { useConversationStore } from '@/store/conversation'
 import { fetchProviderModels } from '@/api/provider'
+
+const conversationStore = useConversationStore()
 
 const router = useRouter()
 const providerStore = useProviderStore()
@@ -127,6 +130,18 @@ const removeProvider = (provider: ProviderConfig) => {
     .catch(() => {})
 }
 
+// 复测⑤(批5a):「删除所有会话」自 CvSetting 底栏迁入——低频危险操作收进设置页,对话页不再外露
+const deleteAllSessions = () => {
+  ElMessageBox.confirm('确定要删除所有会话吗? 此操作不可恢复。', '删除所有会话', {
+    type: 'warning',
+  })
+    .then(() => {
+      conversationStore.deleteAllSessions()
+      ElMessage.success('已删除所有会话')
+    })
+    .catch(() => {})
+}
+
 // ---------- 探测(「获取模型列表」单路径,批3.5 A2 合并原「测试连接」;经 /chat/models 中转) ----------
 const probeModels = async () => {
   if (!form.baseURL.trim() || !form.apiKey.trim()) {
@@ -218,6 +233,20 @@ const probeModels = async () => {
             <span class="ai-provider__item-note">{{ preset.note }}</span>
           </div>
           <el-button text type="primary" @click="openCreate(preset)">使用模板</el-button>
+        </div>
+      </section>
+
+      <!-- 复测⑤(批5a):数据管理区——删除所有会话自对话页底栏迁入 -->
+      <section class="ai-provider__section">
+        <div class="ai-provider__section-head">
+          <h2 class="ai-provider__section-title">数据管理</h2>
+        </div>
+        <div class="ai-provider__item">
+          <div class="ai-provider__item-main">
+            <span class="ai-provider__item-name">删除所有会话</span>
+            <span class="ai-provider__item-note">清空本地保存的全部对话记录，不可恢复</span>
+          </div>
+          <el-button text type="danger" :icon="Delete" @click="deleteAllSessions">删除</el-button>
         </div>
       </section>
     </div>
