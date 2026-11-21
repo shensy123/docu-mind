@@ -67,6 +67,21 @@ export const useConversationStore = defineStore('conversation', () => {
     isTemporary.value = false // 打开既有会话即离开临时态（2026-11-05）
   }
 
+  // 六件套①:置顶切换——列表项与当前会话(若同一条)同步落盘,置顶组渲染由 CvMenu 分组逻辑处理
+  const togglePinned = (id: string) => {
+    const session = sessionList.value.find(item => item.id === id)
+    if (!session) return
+    session.pinned = !session.pinned
+    setSessionList(sessionList.value)
+
+    if (currentSession.value.id === id) {
+      currentSession.value.pinned = session.pinned
+      persistCurrent()
+    }
+
+    ElMessage({ type: 'success', message: session.pinned ? '已置顶' : '已取消置顶' })
+  }
+
   const updateSessionName = (id: string, name: string) => {
     const session = sessionList.value.find(item => item.id === id)
     if (!session) return
@@ -111,6 +126,7 @@ export const useConversationStore = defineStore('conversation', () => {
   }
 
   const createSession = (session: SessionItem) => {
+    session.createdAt ||= new Date() // 六件套⑥:创建时间落盘(旧数据无字段,详情回退首条消息时间)
     const { messages: _messages, ...rest } = session
     sessionList.value.unshift(rest)
     currentSession.value = session
@@ -173,6 +189,7 @@ export const useConversationStore = defineStore('conversation', () => {
     isTemporary,
     openEmptySession,
     openSession,
+    togglePinned,
     updateSessionName,
     deleteSession,
     deleteAllSessions,
