@@ -93,11 +93,11 @@ const onSend = () => {
   uploadOpen.value = false
 }
 
-// F3:能力徽章展示名(无能力或未知不渲染)
-const capabilityTags = (item: AiModelItem) => {
+// F3:能力徽章展示名(无能力或未知不渲染);参数可空防御=组节点(一级)无 item 条目
+const capabilityTags = (item?: AiModelItem) => {
   const tags: string[] = []
-  if (item.capabilities?.vision) tags.push('视觉')
-  if (item.capabilities?.audio) tags.push('语音')
+  if (item?.capabilities?.vision) tags.push('视觉')
+  if (item?.capabilities?.audio) tags.push('语音')
   return tags
 }
 </script>
@@ -149,16 +149,18 @@ const capabilityTags = (item: AiModelItem) => {
       >
         <template #default="{ data }">
           <span class="cv-model-cascader__name">{{ data.label }}</span>
-          <!-- F3(夜循环试点①):能力徽章,启发式标注仅供提示 -->
-          <el-tag
-            v-for="tag in capabilityTags(data.item as AiModelItem)"
-            :key="tag"
-            size="small"
-            :type="tag === '语音' ? 'warning' : 'success'"
-            effect="plain"
-          >
-            {{ tag }}
-          </el-tag>
+          <!-- F3(夜循环试点①):能力徽章,启发式标注仅供提示;守卫=组节点(一级)无 item,勿删(复测③白屏教训) -->
+          <template v-if="data.item">
+            <el-tag
+              v-for="tag in capabilityTags(data.item as AiModelItem)"
+              :key="tag"
+              size="small"
+              :type="tag === '语音' ? 'warning' : 'success'"
+              effect="plain"
+            >
+              {{ tag }}
+            </el-tag>
+          </template>
         </template>
       </el-cascader>
       <el-button v-show="!isStreaming" type="primary" @click="onSend">发送</el-button>
