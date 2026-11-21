@@ -135,10 +135,12 @@ const capabilityTags = (item: AiModelItem) => {
         :disabled="isStreaming"
         @keyup.enter="onSend"
       />
-      <!-- 5a-3(批5a):el-select 二级分组改 el-cascader——hover 级联+可搜索+仅叶子可选+不显示全路径;F3 徽章与 desc 在叶子节点渲染 -->
+      <!-- 5a-3(批5a):el-select 二级分组改 el-cascader——hover 级联+可搜索+仅叶子可选+不显示全路径;F3 徽章在叶子节点渲染 -->
+      <!-- 复测②:desc 介绍语移除(拼接文本是二级面板宽度跳动主因)+popper 定宽(见全局样式 cv-model-cascader) -->
       <el-cascader
         v-model="modelKey"
         class="cv-input-tools__model"
+        popper-class="cv-model-cascader"
         :options="cascaderOptions"
         :props="cascaderProps"
         :show-all-levels="false"
@@ -146,21 +148,17 @@ const capabilityTags = (item: AiModelItem) => {
         filterable
       >
         <template #default="{ data }">
-          <span>{{ data.label }}</span>
-          <template v-if="data.item">
-            <!-- F3(夜循环试点①):能力徽章,启发式标注仅供提示 -->
-            <el-tag
-              v-for="tag in capabilityTags(data.item as AiModelItem)"
-              :key="tag"
-              class="cv-input-tools__cap"
-              size="small"
-              :type="tag === '语音' ? 'warning' : 'success'"
-              effect="plain"
-            >
-              {{ tag }}
-            </el-tag>
-            <span class="cv-input-tools__model-desc">{{ data.item.desc }}</span>
-          </template>
+          <span class="cv-model-cascader__name">{{ data.label }}</span>
+          <!-- F3(夜循环试点①):能力徽章,启发式标注仅供提示 -->
+          <el-tag
+            v-for="tag in capabilityTags(data.item as AiModelItem)"
+            :key="tag"
+            size="small"
+            :type="tag === '语音' ? 'warning' : 'success'"
+            effect="plain"
+          >
+            {{ tag }}
+          </el-tag>
         </template>
       </el-cascader>
       <el-button v-show="!isStreaming" type="primary" @click="onSend">发送</el-button>
@@ -210,16 +208,35 @@ const capabilityTags = (item: AiModelItem) => {
   &__model {
     width: 180px; // 5a-3:级联后显示叶子短名+徽章,较原 select 稍宽
   }
+}
+</style>
 
-  // F3:下拉内徽章
-  &__cap {
-    margin-left: 6px;
+<style lang="scss">
+// 5a-3 复测②(批5a):级联面板定宽——面板 teleport 到 body,scoped 样式不命中,须走全局样式(popper-class 挂钩)。
+// 每列恒宽消除「移入不同供应商二级面板宽度跳动」;超长模型名省略兜底
+.cv-model-cascader {
+  .el-cascader-menu {
+    width: 220px;
+    min-width: 220px;
+    max-width: 220px;
   }
 
-  &__model-desc {
-    margin-left: 8px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
+  .el-cascader-node__label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__name {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .el-tag {
+    flex-shrink: 0;
   }
 }
 </style>
