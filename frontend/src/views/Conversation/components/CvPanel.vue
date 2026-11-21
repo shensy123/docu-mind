@@ -48,7 +48,8 @@ const {
 } = useConversationChat(store)
 
 const messages = computed(() => store.currentSession.messages || [])
-const title = computed(() => store.currentSession.title || '新会话（New Chat Session）')
+// 复测⑥:新会话标题 fallback 去英文括号(无信息量)
+const title = computed(() => store.currentSession.title || '新会话')
 const modelKey = computed({
   get: () => store.currentModelKey,
   set: (key: string) => store.updateModelKey(key),

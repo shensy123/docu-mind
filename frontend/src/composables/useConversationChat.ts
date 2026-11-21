@@ -38,7 +38,16 @@ export function useConversationChat(store: ReturnType<typeof useConversationStor
     // 串台守卫由「切会话后 currentSession.id 变化」天然保证,activeSessionId 在下一次 requestReply 时覆盖。
   }
 
-  const buildTitle = (msg: string) => (msg.length > 10 ? `${msg.slice(0, 10)}...` : msg)
+  // 复测⑥(批5a):会话标题=截断派优化版(业界主流,ChatGPT/DeepSeek 同派)——
+  // 首句优先(首换行前)+去 markdown 行首标记与行内代码/强调符+20 字截断(原 10 字过短致「用 markdown...」类残句)
+  const buildTitle = (msg: string) => {
+    const firstLine = msg.split('\n').find(line => line.trim()) || ''
+    const clean = firstLine
+      .replace(/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '') // 行首块级标记(标题/引用/列表)
+      .replace(/[`*]/g, '') // 行内代码/强调符
+      .trim()
+    return clean.length > 20 ? `${clean.slice(0, 20)}...` : clean
+  }
 
   const genarateSessionId = () => Math.random().toString(36).slice(2, 9)
 
