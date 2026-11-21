@@ -56,7 +56,8 @@ const optionLabel = (item: AiModelItem) =>
     : item.label
 
 // 5a-3(批5a):模型选择器改 el-cascader——数据源 modelList→级联树(来源→模型),叶子携带原条目供节点渲染
-const cascaderProps = { expandTrigger: 'hover' } as const
+// emitPath:false 关键:v-model 只写叶子 value(modelKey 字符串);默认 true 会写整条路径数组污染 store(复测缺陷①)
+const cascaderProps = { expandTrigger: 'hover', emitPath: false } as const
 const cascaderOptions = computed(() =>
   modelGroups.value.map(group => ({
     value: group.label,

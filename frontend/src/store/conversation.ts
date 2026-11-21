@@ -9,6 +9,13 @@ import { useAiModel } from '@/composables/useAiModel'
 const { getSessionList, setSessionList, destroySessionList } = useSessionList()
 const { getSession, setSession, destroySession } = useSession()
 
+// 5a-3 防御(批5a 复测缺陷①):级联选择器首版未关 emitPath,曾把路径数组写入 modelKey 并随会话落盘;
+// 三处外部赋值点统一归一取末段叶子,空值回落内置默认——脏数据被读取/覆盖时自动洗净
+const normalizeModelKey = (key: string | string[] | undefined | null): string => {
+  const leaf = Array.isArray(key) ? key[key.length - 1] : key
+  return leaf || 'qwen3.8-flash'
+}
+
 export const useConversationStore = defineStore('conversation', () => {
   // U8(批3.5):toast 展示人类可读 label(「供应商名｜模型展示名」),内部复合键 custom:xxx:yyy 不再出现在文案
   const { modelList } = useAiModel()
@@ -56,7 +63,7 @@ export const useConversationStore = defineStore('conversation', () => {
   const openSession = (id: string) => {
     const session = getSession(id)
     currentSession.value = session || ({} as SessionItem)
-    currentModelKey.value = session?.modelKey || 'qwen3.8-flash'
+    currentModelKey.value = normalizeModelKey(session?.modelKey)
     isTemporary.value = false // 打开既有会话即离开临时态（2026-11-05）
   }
 
@@ -107,15 +114,15 @@ export const useConversationStore = defineStore('conversation', () => {
     const { messages: _messages, ...rest } = session
     sessionList.value.unshift(rest)
     currentSession.value = session
-    currentModelKey.value = session.modelKey
+    currentModelKey.value = normalizeModelKey(session.modelKey)
 
     setSessionList(sessionList.value)
     persistCurrent()
   }
 
   const updateModelKey = (modelKey: string) => {
-    currentModelKey.value = modelKey
-    currentSession.value.modelKey = modelKey
+    currentModelKey.value = normalizeModelKey(modelKey)
+    currentSession.value.modelKey = normalizeModelKey(modelKey)
 
     persistCurrent()
     const label = modelList.value.find(item => item.modelKey === modelKey)?.label
