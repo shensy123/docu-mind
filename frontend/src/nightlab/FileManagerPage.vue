@@ -221,7 +221,16 @@ const onEntryCommand = (command: EntryCommand, node: ArchiveNode) => {
 
 const renderedHtml = computed(() => markdown.render(fileContent.value || ''))
 
-onMounted(loadTree)
+// 5b-2 联动:落档后「在文件管理中查看」带 ?path= 直达定位该文件
+const route = useRoute()
+onMounted(async () => {
+  await loadTree()
+  const target = String(route.query.path || '')
+  if (target) {
+    const node = findNode(tree.value, target)
+    if (node?.type === 'file') onNodeClick(node)
+  }
+})
 </script>
 
 <template>
