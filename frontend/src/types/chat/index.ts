@@ -4,6 +4,13 @@ export interface BasicSession {
   updatedTime?: Date
 }
 
+/** 聊天图片附件(F2,夜循环试点①):存压缩后 dataUrl(JPEG),随消息持久化于 localStorage */
+export interface ChatImageData {
+  id: string
+  name: string
+  dataUrl: string
+}
+
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
@@ -11,6 +18,7 @@ export interface ChatMessage {
   reasoning?: string | undefined
   error?: boolean // 是否是错误消息
   interrupted?: boolean // 是否被中断
+  images?: ChatImageData[] // F2:用户消息可带图(可选字段,旧会话 JSON 无此键照常解析)
 }
 
 export interface SessionItem extends BasicSession {

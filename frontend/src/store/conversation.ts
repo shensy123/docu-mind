@@ -18,8 +18,32 @@ export const useConversationStore = defineStore('conversation', () => {
   const isTemporary = ref<boolean>(false)
 
   // 无会话 id(空/临时态)时不写 localStorage,避免 chat_session_item_undefined 键
+  // R1 防御(夜循环试点① F2):base64 图片可能超 localStorage 配额——逐条剥离最早带图消息的图片重试,
+  // 仍失败则提示(当次会话内存中图片仍可见,刷新后丢失;发送给 AI 不受影响)
   const persistCurrent = () => {
-    if (currentSession.value.id) setSession(currentSession.value)
+    if (!currentSession.value.id) return
+    try {
+      setSession(currentSession.value)
+    } catch {
+      let stripped = false
+      for (const message of currentSession.value.messages || []) {
+        if (!message.images?.length) continue
+        // exactOptionalPropertyTypes 下用 delete 移除可选属性(而非 = undefined 赋值)
+        delete message.images
+        stripped = true
+        try {
+          setSession(currentSession.value)
+          break
+        } catch {
+          continue // 剥一组仍超配额,继续剥下一组
+        }
+      }
+      if (stripped) {
+        ElMessage.warning('本地存储空间不足，最早的图片未能持久保存（刷新后不可见）')
+      } else {
+        ElMessage.warning('本地存储空间不足，本会话未能完整保存')
+      }
+    }
   }
 
   const openEmptySession = () => {

@@ -24,6 +24,7 @@
     "@vueuse/core": "^14.3.0",
     "axios": "^1.17.0",
     "element-plus": "^2.13.7",
+    "markdown-it": "^14.3.3",
     "pinia": "^3.0.4",
     "vue": "3.5.32",
     "vue-router": "^5.0.4",
@@ -32,6 +33,7 @@
   "devDependencies": {
     "@tsconfig/node24": "^24.0.4",
     "@types/jsdom": "^28.0.1",
+    "@types/markdown-it": "^14.2.0",
     "@types/mockjs": "^1.0.10",
     "@types/node": "^25.9.3",
     "@vitejs/plugin-vue": "^6.0.6",
