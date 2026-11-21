@@ -1,5 +1,7 @@
 <!-- F5 文件管理页(夜循环试点①):左=归档目录树(el-tree) 右=markdown 查看/基础编辑/保存;与 F4 落档目录联动 -->
 <script setup lang="ts">
+// 头注副本:dm/require-file-header 只认 script 内注释(HTML 注释不计),新增文件不入豁免清单
+// F5 文件管理页:左=归档目录树(el-tree) 右=markdown 查看/基础编辑/保存;与 F4 落档目录联动
 import { Back, Refresh, View, Edit } from '@element-plus/icons-vue'
 import MarkdownIt from 'markdown-it'
 import {

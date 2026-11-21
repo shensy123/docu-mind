@@ -1,5 +1,7 @@
 <!-- F4 聊天总结落档对话框(夜循环试点①):AI 流式总结当前会话→可编辑→落档 ARCHIVE_DIR(自动脱敏) -->
 <script setup lang="ts">
+// 头注副本:dm/require-file-header 只认 script 内注释(HTML 注释不计),新增文件不入豁免清单
+// F4 聊天总结落档:AI 流式总结当前会话→可编辑→落档 ARCHIVE_DIR(自动脱敏)
 import { Promotion } from '@element-plus/icons-vue'
 import type { SessionItem } from '@/types/chat'
 import type { ChatMessage } from '@/types/chat'
