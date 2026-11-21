@@ -42,10 +42,6 @@ const {
 
 const messages = computed(() => store.currentSession.messages || [])
 const title = computed(() => store.currentSession.title || '新会话（New Chat Session）')
-// 问候语只在内置出厂模型上定义;访客自配模型无 greeting,回落空串(消息窗口按空处理)
-const greeting = computed(
-  () => modelList.value.find(item => item.modelKey === store.currentModelKey)?.greeting || ''
-)
 const modelKey = computed({
   get: () => store.currentModelKey,
   set: (key: string) => store.updateModelKey(key),
@@ -85,7 +81,6 @@ const newSession = () => store.openEmptySession()
     </header>
     <cv-messages
       :messages="messages"
-      :greeting="greeting"
       :is-streaming="isStreaming"
       :stream-text="streamText"
       :stream-reasoning="streamReasoning"
