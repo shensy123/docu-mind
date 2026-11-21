@@ -1,12 +1,18 @@
-<!-- F5 文件管理页(夜循环试点①):左=归档目录树(el-tree) 右=markdown 查看/基础编辑/保存;与 F4 落档目录联动 -->
+<!-- 5b-3 文件管理页升级:树增文件夹管理(新建/重命名/移动/删除→回收站)+行尾三点菜单(与会话列表同款交互语言) -->
 <script setup lang="ts">
 // 头注副本:dm/require-file-header 只认 script 内注释(HTML 注释不计),新增文件不入豁免清单
-// F5 文件管理页:左=归档目录树(el-tree) 右=markdown 查看/基础编辑/保存;与 F4 落档目录联动
-import { Back, Refresh, View, Edit } from '@element-plus/icons-vue'
+// F5 基座:左=归档目录树(el-tree) 右=markdown 查看/基础编辑/保存;5b-3 增文件夹 CRUD 与三点菜单
+import { Back, FolderAdd, MoreFilled, Refresh, View, Edit } from '@element-plus/icons-vue'
+import { ElMessageBox } from 'element-plus' // ElMessageBox 不在 auto-import 生效集(见 CvMenu.vue 同款显式引入)
+import 'element-plus/es/components/message-box/style/css' // 显式引入绕过 unplugin 解析,须手动补按需样式
 import MarkdownIt from 'markdown-it'
 import {
+  createArchiveDir,
+  deleteArchiveEntry,
   fetchArchiveFile,
   fetchArchiveTree,
+  moveArchiveEntry,
+  renameArchiveEntry,
   updateArchiveFile,
   type ArchiveNode,
 } from '@/nightlab/api'
@@ -32,11 +38,28 @@ const loadTree = async () => {
   try {
     const { tree: data } = await fetchArchiveTree()
     tree.value = data
+    // 当前打开的文件被移动/重命名/删除后,树里已无原路径——清右侧避免幽灵内容
+    if (currentNode.value && !findNode(data, currentNode.value.path)) {
+      currentNode.value = null
+      fileContent.value = ''
+      editing.value = false
+    }
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '目录读取失败')
   } finally {
     loadingTree.value = false
   }
+}
+
+const findNode = (nodes: ArchiveNode[], path: string): ArchiveNode | null => {
+  for (const node of nodes) {
+    if (node.path === path) return node
+    if (node.children) {
+      const hit = findNode(node.children, path)
+      if (hit) return hit
+    }
+  }
+  return null
 }
 
 const onNodeClick = async (node: ArchiveNode) => {
@@ -70,6 +93,132 @@ const save = async () => {
   }
 }
 
+// ---- 5b-3 文件夹管理与三点菜单 ----
+const promptName = (title: string, tip: string, initial = '') =>
+  ElMessageBox.prompt(tip, title, {
+    inputValue: initial,
+    inputPattern: /\S+/,
+    inputErrorMessage: '名称不能为空',
+  })
+    .then(({ value }) => value.trim())
+    .catch(() => null)
+
+const createDir = async (parent: string) => {
+  const name = await promptName('新建文件夹', parent ? '在当前文件夹内新建' : '在归档根目录新建')
+  if (!name) return
+  try {
+    await createArchiveDir(parent, name)
+    ElMessage.success('文件夹已创建')
+    loadTree()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '创建失败')
+  }
+}
+
+const renameEntry = async (node: ArchiveNode) => {
+  const initial = node.type === 'file' ? node.name.replace(/\.md$/, '') : node.name
+  const name = await promptName(
+    '重命名',
+    node.type === 'file' ? '文件名(自动保留 .md)' : '文件夹名',
+    initial
+  )
+  if (!name || name === initial) return
+  try {
+    const { path } = await renameArchiveEntry(node.path, name)
+    ElMessage.success('已重命名')
+    if (currentNode.value?.path === node.path)
+      currentNode.value = { ...node, path, name: path.split('/').pop() || node.name }
+    loadTree()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '重命名失败')
+  }
+}
+
+// 移动对话框:el-tree-select 仅列文件夹;v-model 是 node-key 标量(path 字符串),null=未选(归档根的 path='' 仍是有效选择)
+const moveVisible = ref(false)
+const moveTargetPath = ref<string | null>(null)
+const movingNode = ref<ArchiveNode | null>(null)
+
+const dirOptions = computed(() => {
+  // 递归滤出纯目录树(文件不可作为移动目标)
+  const dirsOnly = (nodes: ArchiveNode[]): ArchiveNode[] =>
+    nodes
+      .filter(node => node.type === 'dir')
+      .map(node => ({ ...node, children: node.children ? dirsOnly(node.children) : undefined }))
+  const root: ArchiveNode = {
+    name: '归档根目录',
+    path: '',
+    type: 'dir',
+    children: dirsOnly(tree.value),
+  }
+  return [root]
+})
+
+const disabledDirs = (node: ArchiveNode | null): string[] => {
+  // 自身与其后代路径集合(文件夹移动时的禁选项;bff 兜底校验,前端仅视觉置灰+提交拦截)
+  const paths: string[] = []
+  const walk = (n: ArchiveNode) => {
+    paths.push(n.path)
+    n.children?.forEach(walk)
+  }
+  if (node?.type === 'dir') walk(node)
+  return paths
+}
+
+const openMoveDialog = (node: ArchiveNode) => {
+  movingNode.value = node
+  moveTargetPath.value = null
+  moveVisible.value = true
+}
+
+const confirmMove = async () => {
+  if (!movingNode.value || moveTargetPath.value === null) return
+  if (moveTargetPath.value === movingNode.value.path) {
+    ElMessage.warning('目标与当前位置相同')
+    return
+  }
+  if (disabledDirs(movingNode.value).includes(moveTargetPath.value)) {
+    ElMessage.warning('不能移动到自身或自己的子文件夹内')
+    return
+  }
+  try {
+    await moveArchiveEntry(movingNode.value.path, moveTargetPath.value)
+    ElMessage.success('已移动')
+    moveVisible.value = false
+    loadTree()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '移动失败')
+  }
+}
+
+const removeEntry = async (node: ArchiveNode) => {
+  const tip =
+    node.type === 'dir'
+      ? `将删除文件夹「${node.name}」及其全部内容(移入回收站,可在 bff/data/_trash 找回)`
+      : `将删除文件「${node.name}」(移入回收站,可在 bff/data/_trash 找回)`
+  try {
+    await ElMessageBox.confirm(tip, '删除', { type: 'warning' })
+  } catch {
+    return
+  }
+  try {
+    await deleteArchiveEntry(node.path)
+    ElMessage.success('已移入回收站')
+    loadTree()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '删除失败')
+  }
+}
+
+type EntryCommand = 'open' | 'new-sub' | 'rename' | 'move' | 'delete'
+const onEntryCommand = (command: EntryCommand, node: ArchiveNode) => {
+  if (command === 'open') onNodeClick(node)
+  else if (command === 'new-sub') createDir(node.path)
+  else if (command === 'rename') renameEntry(node)
+  else if (command === 'move') openMoveDialog(node)
+  else removeEntry(node)
+}
+
 const renderedHtml = computed(() => markdown.render(fileContent.value || ''))
 
 onMounted(loadTree)
@@ -81,6 +230,7 @@ onMounted(loadTree)
       <el-button :icon="Back" text @click="router.push('/conversation')">返回对话</el-button>
       <h1 class="file-manager__title">文件管理</h1>
       <span class="file-manager__spacer" />
+      <el-button size="small" :icon="FolderAdd" @click="createDir('')">新建文件夹</el-button>
       <el-tooltip content="刷新目录">
         <el-icon
           class="file-manager__refresh"
@@ -107,7 +257,31 @@ onMounted(loadTree)
               class="file-manager__node"
               :class="{ 'is-active': data.path === currentNode?.path }"
             >
-              {{ data.type === 'dir' ? '📁' : '📄' }} {{ data.name }}
+              <span class="file-manager__node-label">
+                {{ data.type === 'dir' ? '📁' : '📄' }} {{ data.name }}
+              </span>
+              <!-- 三点菜单:与会话列表同款交互语言(hover 显示+dropdown);外层 span 拦 click 冒泡,防误触发 el-tree node-click -->
+              <span class="file-manager__node-ops" @click.stop>
+                <el-dropdown
+                  trigger="click"
+                  @command="(command: EntryCommand) => onEntryCommand(command, data)"
+                >
+                  <el-icon class="file-manager__node-more"><MoreFilled /></el-icon>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item v-if="data.type === 'file'" command="open"
+                        >打开</el-dropdown-item
+                      >
+                      <el-dropdown-item v-if="data.type === 'dir'" command="new-sub"
+                        >新建子文件夹</el-dropdown-item
+                      >
+                      <el-dropdown-item command="rename">重命名</el-dropdown-item>
+                      <el-dropdown-item command="move">移动到…</el-dropdown-item>
+                      <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </span>
             </span>
           </template>
         </el-tree>
@@ -163,6 +337,32 @@ onMounted(loadTree)
         </template>
       </section>
     </main>
+
+    <!-- 移动对话框:仅列文件夹,自身与后代禁选 -->
+    <el-dialog v-model="moveVisible" title="移动到…" width="420px" append-to-body>
+      <el-tree-select
+        v-model="moveTargetPath"
+        :data="dirOptions"
+        :props="treeProps"
+        node-key="path"
+        check-strictly
+        default-expand-all
+        placeholder="选择目标文件夹"
+        class="file-manager__move-select"
+      >
+        <template #default="{ data }">
+          <span :class="{ 'is-disabled-line': disabledDirs(movingNode).includes(data.path) }">
+            📁 {{ data.name }}
+          </span>
+        </template>
+      </el-tree-select>
+      <template #footer>
+        <el-button @click="moveVisible = false">取消</el-button>
+        <el-button type="primary" :disabled="moveTargetPath === null" @click="confirmMove">
+          移动
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -221,11 +421,44 @@ onMounted(loadTree)
   }
 
   &__node {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
     font-size: 13px;
 
     &.is-active {
       color: var(--el-color-primary);
       font-weight: 600;
+    }
+  }
+
+  &__node-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__node-ops {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    opacity: 0; // 平时隐藏省噪,hover 节点时显示(与会话列表同款)
+    transition: opacity 0.15s;
+  }
+
+  &__node:hover &__node-ops {
+    opacity: 1;
+  }
+
+  &__node-more {
+    color: var(--el-text-color-secondary);
+    cursor: pointer;
+
+    &:hover {
+      color: var(--el-color-primary);
     }
   }
 
@@ -332,5 +565,13 @@ onMounted(loadTree)
       line-height: 1.7;
     }
   }
+
+  &__move-select {
+    width: 100%;
+  }
+}
+
+.is-disabled-line {
+  color: var(--el-text-color-placeholder);
 }
 </style>

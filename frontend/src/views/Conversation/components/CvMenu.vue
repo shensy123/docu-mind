@@ -213,25 +213,25 @@ const onDetailRename = (session: BasicSession) => {
               </span>
               <span class="cv-menu__item-time">{{ formatItemTime(session.updatedTime) }}</span>
             </div>
-            <!-- ⑤ 三点菜单:hover 显示(当前项常驻),替换原常驻编辑/删除双图标 -->
-            <el-dropdown
-              class="cv-menu__item-ops"
-              trigger="click"
-              @click.stop
-              @command="(command: MenuCommand) => onMenuCommand(command, session)"
-            >
-              <el-icon class="cv-menu__item-more"><MoreFilled /></el-icon>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="rename">重命名</el-dropdown-item>
-                  <el-dropdown-item command="pin">
-                    {{ session.pinned ? '取消置顶' : '置顶' }}
-                  </el-dropdown-item>
-                  <el-dropdown-item command="detail">查看详情</el-dropdown-item>
-                  <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <!-- ⑤ 三点菜单:hover 显示(当前项常驻),替换原常驻编辑/删除双图标;外层 span 拦冒泡防误开会话(el-dropdown 根挂 .stop 不可靠) -->
+            <span class="cv-menu__item-ops" @click.stop>
+              <el-dropdown
+                trigger="click"
+                @command="(command: MenuCommand) => onMenuCommand(command, session)"
+              >
+                <el-icon class="cv-menu__item-more"><MoreFilled /></el-icon>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="rename">重命名</el-dropdown-item>
+                    <el-dropdown-item command="pin">
+                      {{ session.pinned ? '取消置顶' : '置顶' }}
+                    </el-dropdown-item>
+                    <el-dropdown-item command="detail">查看详情</el-dropdown-item>
+                    <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </span>
           </div>
         </div>
       </template>

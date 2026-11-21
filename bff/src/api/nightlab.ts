@@ -184,3 +184,87 @@ archiveRouter.post("/save", (req: Request, res: Response) => {
   fs.writeFileSync(target, sanitizeContent(content), "utf-8");
   res.json({ path: toPosix(path.relative(ARCHIVE_DIR, target)) });
 });
+
+// ---------- 5b-3 文件夹管理 + 文件/夹移动与删除(回收站制) ----------
+// 回收站=ARCHIVE_DIR 平级 _trash/(白名单区外,树扫描天然不显示;与 reading-compass 同哲学)
+const TRASH_DIR = path.resolve(path.dirname(ARCHIVE_DIR), "_trash");
+
+/** 已存在则 409(新建/重命名/移动共用) */
+const conflict = (res: Response, what: string) =>
+  res.status(409).json({ error: `目标${what}已存在` });
+
+// 新建文件夹 POST /dir { parent: 父目录相对路径(空=根), name }
+archiveRouter.post("/dir", (req: Request, res: Response) => {
+  const { parent, name } = req.body as { parent?: string; name?: string };
+  const parentFull = resolveWithinArchive(String(parent || ""));
+  if (!parentFull || !fs.existsSync(parentFull) || !fs.statSync(parentFull).isDirectory()) {
+    return res.status(404).json({ error: "父目录不存在" });
+  }
+  const clean = sanitizeFilename(String(name || ""));
+  if (!name || !name.trim() || clean === "未命名") {
+    return res.status(400).json({ error: "文件夹名无效" });
+  }
+  const target = path.join(parentFull, clean);
+  if (fs.existsSync(target)) return conflict(res, "文件夹");
+  fs.mkdirSync(target);
+  res.json({ path: toPosix(path.relative(ARCHIVE_DIR, target)) });
+});
+
+// 重命名 PUT /rename { path, name }(文件自动保 .md 后缀,文件夹防与 _trash 重名被误扫——白名单区外实际不可达,仅挡空名)
+archiveRouter.put("/rename", (req: Request, res: Response) => {
+  const { path: relative, name } = req.body as { path?: string; name?: string };
+  const full = relative ? resolveWithinArchive(relative) : null;
+  if (!full || full === ARCHIVE_DIR || !fs.existsSync(full)) {
+    return res.status(404).json({ error: "目标不存在" });
+  }
+  const isFile = fs.statSync(full).isFile();
+  const clean = sanitizeFilename(String(name || ""));
+  if (!name || !name.trim() || clean === "未命名") {
+    return res.status(400).json({ error: "名称无效" });
+  }
+  const finalName = isFile && !clean.endsWith(".md") ? `${clean}.md` : clean;
+  const target = path.join(path.dirname(full), finalName);
+  if (target !== full && fs.existsSync(target)) return conflict(res, "名称");
+  fs.renameSync(full, target);
+  res.json({ path: toPosix(path.relative(ARCHIVE_DIR, target)) });
+});
+
+// 移动 POST /move { path, targetDir }——文件/文件夹均可;禁移入自身或自身后代
+archiveRouter.post("/move", (req: Request, res: Response) => {
+  const { path: relative, targetDir } = req.body as { path?: string; targetDir?: string };
+  const src = relative ? resolveWithinArchive(relative) : null;
+  const dstDir = resolveWithinArchive(String(targetDir || ""));
+  if (!src || src === ARCHIVE_DIR || !fs.existsSync(src)) {
+    return res.status(404).json({ error: "目标不存在" });
+  }
+  if (!dstDir || !fs.existsSync(dstDir) || !fs.statSync(dstDir).isDirectory()) {
+    return res.status(404).json({ error: "目标文件夹不存在" });
+  }
+  if (dstDir === src || dstDir.startsWith(src + path.sep)) {
+    return res.status(400).json({ error: "不能移动到自身或自己的子文件夹内" });
+  }
+  const target = path.join(dstDir, path.basename(src));
+  if (fs.existsSync(target)) return conflict(res, "路径");
+  fs.renameSync(src, target);
+  res.json({ path: toPosix(path.relative(ARCHIVE_DIR, target)) });
+});
+
+// 删除 DELETE /entry?path= → 移入回收站(原名+时间戳防重;跨盘 rename 失败回退复制后删)
+archiveRouter.delete("/entry", (req: Request, res: Response) => {
+  const src = resolveWithinArchive(String(req.query.path || ""));
+  if (!src || src === ARCHIVE_DIR || !fs.existsSync(src)) {
+    return res.status(404).json({ error: "目标不存在" });
+  }
+  fs.mkdirSync(TRASH_DIR, { recursive: true });
+  const target = path.join(TRASH_DIR, `${path.basename(src)}_${Date.now()}`);
+  try {
+    fs.renameSync(src, target);
+  } catch {
+    fs.cpSync(src, target, { recursive: true });
+    fs.rmSync(src, { recursive: true });
+  }
+  res.json({
+    ok: true,
+    trashed: toPosix(path.relative(TRASH_DIR, target)),
+  });
+});

@@ -55,3 +55,34 @@ export const updateArchiveFile = (path: string, content: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ path, content }),
   }) as Promise<{ ok: boolean }>
+
+// ---------- 5b-3 文件夹管理 + 移动/删除(回收站制) ----------
+/** 新建文件夹(parent 空=归档根) */
+export const createArchiveDir = (parent: string, name: string) =>
+  archiveFetch('/dir', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ parent, name }),
+  }) as Promise<{ path: string }>
+
+/** 重命名(文件自动保 .md 后缀) */
+export const renameArchiveEntry = (path: string, name: string) =>
+  archiveFetch('/rename', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, name }),
+  }) as Promise<{ path: string }>
+
+/** 移动(文件/文件夹均可;禁移入自身或后代,bff 校验) */
+export const moveArchiveEntry = (path: string, targetDir: string) =>
+  archiveFetch('/move', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, targetDir }),
+  }) as Promise<{ path: string }>
+
+/** 删除→BFF 平级 _trash/ 回收站(不真删) */
+export const deleteArchiveEntry = (path: string) =>
+  archiveFetch(`/entry?path=${encodeURIComponent(path)}`, {
+    method: 'DELETE',
+  }) as Promise<{ ok: boolean; trashed: string }>
