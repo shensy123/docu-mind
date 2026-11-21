@@ -47,7 +47,9 @@ const openCreate = (preset?: (typeof PRESET_PROVIDERS)[number]) => {
   form.name = preset?.name || ''
   form.baseURL = preset?.baseURL || ''
   form.apiKey = ''
-  form.models = []
+  // 5a-4(批5a):预置一行空值——U2 两列表头不再悬空成「孤儿」;「获取模型列表」整体覆盖(空行被替换)、
+  // 「添加模型」可继续加行、保存校验拦空 id,三条既有路径均天然兼容
+  form.models = [{ id: '', label: '' }]
   formKeyUrl.value = preset?.keyUrl || ''
   formVisible.value = true
 }

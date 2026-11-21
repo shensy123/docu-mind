@@ -1,6 +1,7 @@
 <!-- 输入工具条:＋(前)/语音(后)扩展位 + 输入 + 模型选择(二级分组) + 发送/停止。扩展位挂预留空组件(v-show) -->
 <!-- 夜循环试点①(2026-11-21):扩展位接线——＋=F2 图片上传(压缩+待发缩略条),语音=F1 录音转写(结果回填输入框);
      模型下拉加 F3 能力徽章(视觉/语音,启发式标注不硬拦)。U3 二级分组(批3.5)与 F3 徽章在下拉内共存(集成分支融合) -->
+<!-- 5a-3(批5a):U3 二级分组的实现形态由 el-option-group 改 el-cascader(hover 级联/可搜索/仅叶子可选);F3 徽章与 desc 移入节点插槽 -->
 <script setup lang="ts">
 import { Plus, Microphone } from '@element-plus/icons-vue'
 import type { AiModelItem } from '@/types/chat/aiModel'
@@ -53,6 +54,20 @@ const optionLabel = (item: AiModelItem) =>
   item.modelKey.startsWith(CUSTOM_MODEL_PREFIX)
     ? item.label.split('｜').slice(1).join('｜') || item.label
     : item.label
+
+// 5a-3(批5a):模型选择器改 el-cascader——数据源 modelList→级联树(来源→模型),叶子携带原条目供节点渲染
+const cascaderProps = { expandTrigger: 'hover' } as const
+const cascaderOptions = computed(() =>
+  modelGroups.value.map(group => ({
+    value: group.label,
+    label: group.label,
+    children: group.options.map(item => ({
+      value: item.modelKey,
+      label: optionLabel(item),
+      item,
+    })),
+  }))
+)
 
 // ---------- F1/F2 扩展位(原「待开发」toast 占位,夜循环试点①接真实交互) ----------
 const uploadOpen = ref(false)
@@ -119,23 +134,22 @@ const capabilityTags = (item: AiModelItem) => {
         :disabled="isStreaming"
         @keyup.enter="onSend"
       />
-      <el-select
+      <!-- 5a-3(批5a):el-select 二级分组改 el-cascader——hover 级联+可搜索+仅叶子可选+不显示全路径;F3 徽章与 desc 在叶子节点渲染 -->
+      <el-cascader
         v-model="modelKey"
         class="cv-input-tools__model"
+        :options="cascaderOptions"
+        :props="cascaderProps"
+        :show-all-levels="false"
         placeholder="选择AI模型"
         filterable
       >
-        <el-option-group v-for="group in modelGroups" :key="group.label" :label="group.label">
-          <el-option
-            v-for="item in group.options"
-            :key="item.modelKey"
-            :label="item.label"
-            :value="item.modelKey"
-          >
-            <span>{{ optionLabel(item) }}</span>
+        <template #default="{ data }">
+          <span>{{ data.label }}</span>
+          <template v-if="data.item">
             <!-- F3(夜循环试点①):能力徽章,启发式标注仅供提示 -->
             <el-tag
-              v-for="tag in capabilityTags(item)"
+              v-for="tag in capabilityTags(data.item as AiModelItem)"
               :key="tag"
               class="cv-input-tools__cap"
               size="small"
@@ -144,10 +158,10 @@ const capabilityTags = (item: AiModelItem) => {
             >
               {{ tag }}
             </el-tag>
-            <span class="cv-input-tools__model-desc">{{ item.desc }}</span>
-          </el-option>
-        </el-option-group>
-      </el-select>
+            <span class="cv-input-tools__model-desc">{{ data.item.desc }}</span>
+          </template>
+        </template>
+      </el-cascader>
       <el-button v-show="!isStreaming" type="primary" @click="onSend">发送</el-button>
       <el-button v-show="isStreaming" type="danger" plain @click="emit('stop-streaming')">
         停止
@@ -193,7 +207,7 @@ const capabilityTags = (item: AiModelItem) => {
   }
 
   &__model {
-    width: 160px;
+    width: 180px; // 5a-3:级联后显示叶子短名+徽章,较原 select 稍宽
   }
 
   // F3:下拉内徽章
