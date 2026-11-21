@@ -91,28 +91,34 @@ const formatUsage = (channelId: string) => {
     border-radius: 6px;
     cursor: pointer;
     transition: border-color 0.15s;
+
     &:hover {
       border-color: var(--el-color-primary-light-5);
     }
+
     &.is-selected {
       border-color: var(--el-color-primary);
       background: var(--el-color-primary-light-9);
     }
+
     &.is-unconfigured,
     &.is-planned {
       opacity: 0.75;
     }
   }
+
   &__channel-head {
     display: flex;
     align-items: center;
     gap: 8px;
   }
+
   &__channel-name {
     font-size: 14px;
     font-weight: 600;
     color: var(--el-text-color-primary);
   }
+
   &__channel-meta {
     display: flex;
     flex-direction: column;
@@ -121,15 +127,18 @@ const formatUsage = (channelId: string) => {
     font-size: 12px;
     color: var(--el-text-color-secondary);
   }
+
   &__timing {
     font-style: normal;
     color: var(--el-text-color-placeholder);
   }
+
   &__note {
     margin: 4px 0 0 24px;
     font-size: 12px;
     color: var(--el-text-color-placeholder);
   }
+
   &__tip {
     margin-top: 8px;
     font-size: 12px;

@@ -1,5 +1,6 @@
 <!-- 语音收音态(F1+v2 通道系统):声波动效+计时+当前通道名+取消/完成;完成→通道转写(自动降级)→回填输入框 -->
 <script setup lang="ts">
+// v2 通道系统(批5b-1):transcribeWithFallback 统一转写入口,失败自动降级;挂载即开录,结果回填输入框
 import { Close, Microphone } from '@element-plus/icons-vue'
 import { createVoiceRecorder, type VoiceRecorderHandle } from '@/nightlab/voiceRecorder'
 import {
