@@ -134,7 +134,9 @@ const renameEntry = async (node: ArchiveNode) => {
   }
 }
 
-// 移动对话框:el-tree-select 仅列文件夹;v-model 是 node-key 标量(path 字符串),null=未选(归档根的 path='' 仍是有效选择)
+// 移动对话框:el-tree-select 仅列文件夹;v-model 是 node-key 标量(path 字符串),null=未选
+// 归档根目录真实 path='' 会被 el-tree-select 当作未选而不渲染选中标签,故树内用哨兵 key 顶替,提交时映射回 ''
+const ROOT_KEY = '__root__'
 const moveVisible = ref(false)
 const moveTargetPath = ref<string | null>(null)
 const movingNode = ref<ArchiveNode | null>(null)
@@ -147,7 +149,7 @@ const dirOptions = computed(() => {
       .map(node => ({ ...node, children: node.children ? dirsOnly(node.children) : undefined }))
   const root: ArchiveNode = {
     name: '归档根目录',
-    path: '',
+    path: ROOT_KEY,
     type: 'dir',
     children: dirsOnly(tree.value),
   }
@@ -173,16 +175,18 @@ const openMoveDialog = (node: ArchiveNode) => {
 
 const confirmMove = async () => {
   if (!movingNode.value || moveTargetPath.value === null) return
-  if (moveTargetPath.value === movingNode.value.path) {
+  // 哨兵 key 还原为真实路径(归档根='')
+  const targetPath = moveTargetPath.value === ROOT_KEY ? '' : moveTargetPath.value
+  if (targetPath === movingNode.value.path) {
     ElMessage.warning('目标与当前位置相同')
     return
   }
-  if (disabledDirs(movingNode.value).includes(moveTargetPath.value)) {
+  if (disabledDirs(movingNode.value).includes(targetPath)) {
     ElMessage.warning('不能移动到自身或自己的子文件夹内')
     return
   }
   try {
-    await moveArchiveEntry(movingNode.value.path, moveTargetPath.value)
+    await moveArchiveEntry(movingNode.value.path, targetPath)
     ElMessage.success('已移动')
     moveVisible.value = false
     loadTree()

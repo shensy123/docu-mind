@@ -12,11 +12,12 @@ const emit = defineEmits<{ rename: [session: BasicSession] }>()
 const { getSession } = useSession()
 const detail = ref<SessionItem | null>(null)
 
-// sessionId 变化即重取(打开前先赋 id 再亮对话框,关闭不清缓存下次自然覆盖)
+// sessionId 变化或对话框每次打开即重取(getSession 每次从 localStorage 解析出新副本非响应式,
+// 同一会话被重命名后 id 不变,仅盯 id 会导致详情停留在旧快照)
 watch(
-  () => props.sessionId,
-  id => {
-    detail.value = id ? getSession(id) : null
+  [() => props.sessionId, visible],
+  ([id, vis]) => {
+    if (vis) detail.value = id ? getSession(id) : null
   },
   { immediate: true }
 )

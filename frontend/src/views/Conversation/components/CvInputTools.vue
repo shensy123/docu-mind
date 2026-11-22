@@ -3,6 +3,7 @@
      模型下拉加 F3 能力徽章(视觉/语音,启发式标注不硬拦)。U3 二级分组(批3.5)与 F3 徽章在下拉内共存(集成分支融合) -->
 <!-- 5a-3(批5a):U3 二级分组的实现形态由 el-option-group 改 el-cascader(hover 级联/可搜索/仅叶子可选);F3 徽章与 desc 移入节点插槽 -->
 <script setup lang="ts">
+import { nextTick, ref } from 'vue'
 import { Plus, Microphone } from '@element-plus/icons-vue'
 import type { AiModelItem } from '@/types/chat/aiModel'
 import { CUSTOM_MODEL_PREFIX } from '@/composables/useAiModel'
@@ -84,8 +85,25 @@ const onVoice = () => {
   recording.value = true
 }
 // F1 转写结果回填输入框(不自动发送——错字可改,主权留用户)
+// 语音转写回填:光标处插入(替换选中区,前后衔接补空格);取不到光标信息时兜底追加末尾
+// (此前为整体覆盖 inputText,已有内容被二次录音清空)
+const inputRef = ref<{ input?: HTMLInputElement }>()
 const onTranscribed = (text: string) => {
-  inputText.value = text
+  const el = inputRef.value?.input
+  const cur = inputText.value ?? ''
+  if (el && typeof el.selectionStart === 'number') {
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const needSpace = start > 0 && !/\s$/.test(cur.slice(0, start)) && !/^\s/.test(text)
+    const insert = (needSpace ? ' ' : '') + text
+    inputText.value = cur.slice(0, start) + insert + cur.slice(end)
+    nextTick(() => {
+      el.focus()
+      el.setSelectionRange(start + insert.length, start + insert.length)
+    })
+  } else {
+    inputText.value = cur ? cur + (/\s$/.test(cur) ? '' : ' ') + text : text
+  }
 }
 const onSend = () => {
   emit('send', pendingImages.value)
@@ -127,6 +145,7 @@ const capabilityTags = (item?: AiModelItem) => {
         <Microphone />
       </el-icon>
       <el-input
+        ref="inputRef"
         v-model="inputText"
         type="text"
         spellcheck="false"

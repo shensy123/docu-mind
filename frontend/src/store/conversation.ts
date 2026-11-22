@@ -86,10 +86,22 @@ export const useConversationStore = defineStore('conversation', () => {
     const session = sessionList.value.find(item => item.id === id)
     if (!session) return
     session.title = name
-    currentSession.value.title = name
-
     setSessionList(sessionList.value)
-    persistCurrent()
+
+    // 目标会话的 item 存储同步更新(详情对话框等从 chat_session_item_ID 读取;
+    // 此前只写列表与当前会话,目标 item 停留旧名——"详情不同步"根因)
+    const target = getSession(id)
+    if (target) {
+      target.title = name
+      setSession(target)
+    }
+
+    // 仅当改名对象就是当前打开的会话才同步当前视图(同 togglePinned 守卫写法;
+    // 此前无条件覆盖 currentSession,空白新会话窗口标题被误改——"影响新会话标题"根因)
+    if (currentSession.value.id === id) {
+      currentSession.value.title = name
+      persistCurrent()
+    }
 
     ElMessage({ type: 'success', message: '更改成功' })
   }

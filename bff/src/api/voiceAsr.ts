@@ -152,7 +152,13 @@ export const voiceAsrHandler = async (req: Request, res: Response) => {
   }
   try {
     const sampleRate = detectSampleRate(audio);
-    const result = await paraformerTranscribe(wavToPcm(audio), sampleRate);
+    let result = await paraformerTranscribe(wavToPcm(audio), sampleRate);
+    // 百炼侧偶发零输出(2026-11-22 实证:同一录音首发 text=""&&durationSec=0,重放即出字)——
+    // 空结果自动重试一次;两次皆空如实返回,由前端提示用户重说
+    if (!result.text && result.durationSec === 0) {
+      console.warn("paraformer 空结果,自动重试一次");
+      result = await paraformerTranscribe(wavToPcm(audio), sampleRate);
+    }
     res.json({ text: result.text, durationSec: result.durationSec, channel: "paraformer" });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

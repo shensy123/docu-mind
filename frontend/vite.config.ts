@@ -73,6 +73,11 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: path => path.replace(/^\/api/, ''),
       },
+      // 语音通道 v2 整段 ASR 等接口直连 bff 前缀(批5b 新增;漏配致浏览器请求落在 vite 自身 404)
+      '/voice': {
+        target: process.env.BFF_PROXY_ORIGIN || 'http://localhost:3000',
+        changeOrigin: true,
+      },
     },
   },
   // 生产构建去除 console 与 debugger（官方 esbuild 机制，语法级安全；

@@ -43,10 +43,11 @@ const streamingMessage = computed<ChatMessage | null>(() =>
 const showWelcome = computed(() => !props.messages.length && !streamingMessage.value)
 
 // 功能导览条目(图标+名称+一句话),灰色小字提醒可善用的四个能力
+// 手测反馈:临时会话与自由对话相邻(内容相关性),总结落档顺延第三
 const welcomeFeatures = [
   { icon: ChatDotRound, name: '自由对话', desc: '多模型接入，设置里可自配供应商' },
-  { icon: Download, name: '总结落档', desc: '聊完一键生成文档归档' },
   { icon: Clock, name: '临时会话', desc: '不留痕，聊完即走' },
+  { icon: Download, name: '总结落档', desc: '聊完一键生成文档归档' },
   { icon: FolderOpened, name: '文件管理', desc: '归档文件随时查看与编辑' },
 ]
 
