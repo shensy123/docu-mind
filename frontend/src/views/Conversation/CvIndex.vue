@@ -1,20 +1,61 @@
 <!-- 页面入口+编排:横向 BasicLayout,侧边栏固定、聊天区弹性 -->
 <!-- 2026-11-05 起挂载为顶层路由 /conversation(默认落地页),height:100vh 撑满视口(同 MainLayout 惯例) -->
 <!-- 复测⑤(批5a):侧栏收展状态提升至此——按钮在 CvPanel 标题行最左,CvSidebar 依此完全收起(0px,不再留 36px 图标栏) -->
+<!-- 验收修改第4条(2026-11-25,两态生效):≤768px 窄屏侧栏默认收起、展开时以抽屉悬浮覆盖+遮罩,不再挤占聊天区 -->
 <script setup lang="ts">
 import BasicLayout from '@/components/common/BasicLayout.vue'
 import CvSidebar from './components/CvSidebar.vue'
 import CvPanel from './components/CvPanel.vue'
 
+// 手机窄屏:断点 768px 与回执 B 实测一致(390px 坏/768px 正常);
+// 进窄屏自动收起、回宽屏自动展开(期间用户手动切换不受干扰,由 media 事件驱动)
+const NARROW_QUERY = '(max-width: 768px)'
+const isNarrow = ref(false)
 const sidebarCollapsed = ref(false)
+
+const applyNarrow = (narrow: boolean) => {
+  isNarrow.value = narrow
+  sidebarCollapsed.value = narrow
+}
+if (typeof window !== 'undefined' && window.matchMedia) {
+  const mql = window.matchMedia(NARROW_QUERY)
+  const onChange = (event: MediaQueryListEvent) => applyNarrow(event.matches)
+  applyNarrow(mql.matches)
+  mql.addEventListener('change', onChange)
+  onScopeDispose(() => mql.removeEventListener('change', onChange))
+}
 </script>
 
 <template>
   <basic-layout direction="horizontal" style="height: 100vh; background: white">
-    <cv-sidebar v-model:collapsed="sidebarCollapsed" />
+    <cv-sidebar v-model:collapsed="sidebarCollapsed" :class="{ 'is-narrow': isNarrow }" />
     <cv-panel
       :sidebar-collapsed="sidebarCollapsed"
       @toggle-sidebar="sidebarCollapsed = !sidebarCollapsed"
     />
   </basic-layout>
+  <!-- 窄屏抽屉遮罩:侧栏展开时点按收起;fixed 脱流不占 basic-layout 的 flex 槽(宽屏不渲染) -->
+  <div
+    v-if="isNarrow && !sidebarCollapsed"
+    class="cv-index__mask"
+    @click="sidebarCollapsed = true"
+  />
 </template>
+
+<style scoped lang="scss">
+// 窄屏抽屉:侧栏悬浮于聊天区之上(会话栏不再把聊天区挤到约 210px)
+.cv-sidebar.is-narrow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  height: 100vh;
+}
+
+.cv-index__mask {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgb(0 0 0 / 40%);
+}
+</style>

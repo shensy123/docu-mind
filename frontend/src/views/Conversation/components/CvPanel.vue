@@ -6,7 +6,7 @@ import CvMessages from './CvMessages.vue'
 import CvInputTools from './CvInputTools.vue'
 import CvDemoDialog from './CvDemoDialog.vue'
 import ArchiveDialog from '@/nightlab/ArchiveDialog.vue'
-import { demoActive, probeBackend } from '@/api/demoStream'
+import { demoActive, probeBackend, reprobeBackend } from '@/api/demoStream'
 import { useConversationStore } from '@/store/conversation'
 import { useAiModel } from '@/composables/useAiModel'
 import { useConversationChat } from '@/composables/useConversationChat'
@@ -27,13 +27,17 @@ const router = useRouter()
 const archiveVisible = ref(false)
 const session = computed(() => store.currentSession)
 const activeModelKey = computed(() => store.currentModelKey)
-const currentModel = computed(
-  () =>
-    modelList.value.find(item => item.modelKey === activeModelKey.value)?.label ||
-    activeModelKey.value
+// 演示态显示「演示模式（预置内容）」(验收修改第10条):落档文档头的 model 字段经此传入,
+// 预置内容不署真实模型名;真实态照旧显示下拉选中模型的展示名
+const currentModel = computed(() =>
+  demoActive.value
+    ? '演示模式（预置内容）'
+    : modelList.value.find(item => item.modelKey === activeModelKey.value)?.label ||
+      activeModelKey.value
 )
-// 访客模型 label 形如「供应商名｜模型名」,取前段作 provider;内置模型无供应商
+// 访客模型 label 形如「供应商名｜模型名」,取前段作 provider;内置模型无供应商;演示态不署供应商
 const currentProvider = computed(() => {
+  if (demoActive.value) return ''
   const item = modelList.value.find(i => i.modelKey === activeModelKey.value)
   return item?.label.includes('｜') ? item.label.split('｜')[0] : ''
 })
@@ -44,6 +48,7 @@ const {
   streamText,
   streamReasoning,
   errorMsg,
+  firstMessage,
   sendMessage,
   stopStreaming,
   retryMessage,
@@ -52,28 +57,60 @@ const {
 const messages = computed(() => store.currentSession.messages || [])
 // 复测⑥:新会话标题 fallback 去英文括号(无信息量)
 const title = computed(() => store.currentSession.title || '新会话')
+// 演示态返回空值让级联选择器显示占位文案「演示模式 · 预置回复」(验收修改第10条);真实态照旧
 const modelKey = computed({
-  get: () => store.currentModelKey,
+  get: () => (demoActive.value ? '' : store.currentModelKey),
   set: (key: string) => store.updateModelKey(key),
 })
 
 const deleteChatMessage = (idx: number) => store.deleteMessage(idx)
+// 临时对话入口演示态隐藏(验收修改第8条):isTemporary 标记只写不读,入口留着会误导访客;真实场景不动
 const onTemporaryChat = () => store.onTemporarySession()
 const newSession = () => store.openEmptySession()
-// 演示模式示例问题:走正常发送链路(inputText→sendMessage),流式渲染与中断复用现有逻辑
+// 演示模式示例问题:走正常发送链路(inputText→sendMessage),流式渲染与中断复用现有逻辑;
+// 当前会话已有内容时先开新会话(验收修改第11条)——每个示例各占一个会话,答案不堆同一会话、
+// 侧栏不再积出多条同名会话。firstMessage 手动补齐:下方 watch 会被 isStreaming 前置守卫挡住
 const askDemoQuestion = (question: string) => {
   if (isStreaming.value) return
+  if (messages.value.length) {
+    store.openEmptySession()
+    firstMessage.value = true
+  }
   inputText.value = question
   sendMessage()
 }
 
-// 演示模式(2026-11-25 改版):进页探测后端,不在线则自动弹一次介绍;
-// 此后常驻形态=标题旁「演示模式」标签(点击回看介绍与示例问题),不再占用消息区/输入区空间
+// 演示模式(2026-11-25 改版):进页探测后端,不在线则弹一次介绍;此后常驻形态=标题旁「演示模式」
+// 标签(点击回看介绍)。介绍弹窗同一浏览器只弹一次(验收修改第7条)——刷新/切页不再打扰,
+// 后续靠常驻标签自行打开;演示数据记忆键与真实数据隔离(demo_ 前缀)
+const DEMO_INTRO_SEEN_KEY = 'demo_intro_seen'
 const demoIntroVisible = ref(false)
 onMounted(async () => {
   await probeBackend()
-  if (demoActive.value) demoIntroVisible.value = true
+  if (demoActive.value && !localStorage.getItem(DEMO_INTRO_SEEN_KEY)) {
+    localStorage.setItem(DEMO_INTRO_SEEN_KEY, '1')
+    demoIntroVisible.value = true
+  }
 })
+
+// 重新检测后端(验收修改第16条):演示标记此前只进不出(唯一退出=整页刷新)——
+// 后端恢复后可点此重探,在线则提示后自动刷新切回真实对话;仍不在线保持演示态
+const reprobing = ref(false)
+const onReprobe = async () => {
+  if (reprobing.value) return
+  reprobing.value = true
+  try {
+    const restored = await reprobeBackend()
+    if (restored) {
+      ElMessage.success('已检测到后端服务，正在刷新页面…')
+      setTimeout(() => window.location.reload(), 800)
+    } else {
+      ElMessage.info('仍未检测到后端服务，继续演示模式')
+    }
+  } finally {
+    reprobing.value = false
+  }
+}
 </script>
 
 <template>
@@ -87,7 +124,7 @@ onMounted(async () => {
         </el-icon>
       </el-tooltip>
       <h1 class="cv-panel__title">{{ title }}</h1>
-      <!-- 演示模式常驻标识:标题旁小标签,点击回看介绍弹窗(示例问题在弹窗里) -->
+      <!-- 演示模式常驻标识:标题旁小标签(点击回看介绍弹窗)+「重新检测后端」(后端恢复的手动退出口) -->
       <el-tag
         v-if="demoActive"
         class="cv-panel__demo-tag"
@@ -97,6 +134,16 @@ onMounted(async () => {
         @click="demoIntroVisible = true"
       >
         演示模式
+      </el-tag>
+      <el-tag
+        v-if="demoActive"
+        class="cv-panel__demo-tag"
+        type="info"
+        effect="plain"
+        size="small"
+        @click="onReprobe"
+      >
+        {{ reprobing ? '检测中…' : '重新检测后端' }}
       </el-tag>
       <div class="cv-panel__actions">
         <el-tooltip content="总结落档">
@@ -113,7 +160,8 @@ onMounted(async () => {
             ><FolderOpened
           /></el-icon>
         </el-tooltip>
-        <el-tooltip content="临时对话">
+        <!-- 临时对话:演示态隐藏(验收修改第8条,isTemporary 只写不读入口无意义);真实场景保留 -->
+        <el-tooltip v-if="!demoActive" content="临时对话">
           <el-icon class="cv-panel__action" @click="onTemporaryChat"><Clock /></el-icon>
         </el-tooltip>
         <el-tooltip content="开启新对话">
@@ -147,7 +195,7 @@ onMounted(async () => {
       :model-label="currentModel"
       :provider-label="currentProvider"
     />
-    <!-- 演示模式:介绍弹窗(进页自动弹一次,标签点击回看);示例问题在输入框上方(CvInputTools) -->
+    <!-- 演示模式:介绍弹窗(同一浏览器首次进站自动弹一次,标签点击回看);示例问题在输入框上方(CvInputTools) -->
     <cv-demo-dialog v-model="demoIntroVisible" />
   </basic-layout>
 </template>
@@ -186,6 +234,30 @@ onMounted(async () => {
 
     &:hover {
       color: var(--el-color-primary);
+    }
+  }
+
+  // 手机窄屏(验收修改第4条,两态生效):标题可收缩省略,防一字一行;动作区收距
+  @media (max-width: 768px) {
+    &__header {
+      padding: 10px 12px;
+    }
+
+    &__title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      font-size: 17px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    &__demo-tag {
+      margin-left: 2px;
+    }
+
+    &__actions {
+      gap: 8px;
     }
   }
 }

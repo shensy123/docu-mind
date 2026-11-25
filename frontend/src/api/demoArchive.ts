@@ -1,6 +1,8 @@
 // 演示模式归档库:无后端环境替身 bff /api/archive/*——预置演示档案,查看/编辑/落档/删除等
 // 全部落在 localStorage 演示键(demo_archive_vault),与真实归档目录互不相干。
 // 溯源:DM 演示模式第三轮(2026-11-25)——文件管理页 502 治理+落档完整演示(用户拍板"完整演示"档)
+// 验收修改(2026-11-25 第二批,第6/14条):结构化正文按标题文字匹配问答对+固定节单独生成(修复错位),
+// 括号说明行不进正文;预置档案内容中性化(去内部待办与未立项方向),日期对齐提交记录(2026-11-25)
 // 约束:返回形状对齐 nightlab/api.ts 各接口消费方;删除=回收站语义(仅从演示树移除,提示语同 bff)
 
 import type { ArchiveNode } from '@/nightlab/api'
@@ -55,19 +57,35 @@ ${sections}
 （落档建议与待办）`
 }
 
-/** 结构化正文演示版:按大纲逐节填充对应问答摘录 */
+// 固定节标题(demoBuildDraft 生成;正文生成时单独填充,不占用问答对——验收修改第6条,修复标题与摘录错位)
+const SECTION_OVERVIEW = '会话概览'
+const SECTION_CONCLUSION = '结论与后续'
+
+/** 结构化正文演示版:按标题文字匹配问答对(「会话概览」「结论与后续」两节单独生成),括号说明行不进正文 */
 export const demoBuildContent = (outline: string, messages: ChatMessage[]): string => {
   const pairs = demoQAExcerpts(messages)
-  let cursor = 0
-  return outline
-    .split('\n')
-    .map(line => {
-      if (!line.startsWith('## ')) return line
-      const pair = pairs[cursor++]
-      if (!pair) return `${line}\n\n（演示生成：本节暂无对应对话内容）`
-      return `${line}\n\n${pair.a}……（演示生成，摘自「${pair.q}」的讨论）`
-    })
-    .join('\n')
+  const byQuestion = new Map(pairs.map(p => [p.q, p]))
+  return (
+    outline
+      .split('\n')
+      // 清掉草案里的整行括号说明(如「(该话题的讨论要点与结论)」)——大纲占位行不该出现在正文
+      .filter(line => !/^\s*[（(][^）)]*[）)]\s*$/.test(line))
+      .map(line => {
+        if (!line.startsWith('## ')) return line
+        const title = line.slice(3).trim()
+        if (title === SECTION_OVERVIEW) {
+          const topics = pairs.map(p => p.q).join('、') || '自由交流'
+          return `${line}\n\n本会话共 ${messages.length} 条消息，围绕 ${topics} 展开。（演示生成）`
+        }
+        if (title === SECTION_CONCLUSION) {
+          return `${line}\n\n- 本文档由演示模式按对话摘录拼装生成，可在上方编辑后落档`
+        }
+        const pair = byQuestion.get(title)
+        if (!pair) return `${line}\n\n（演示生成：本节暂无对应对话内容）`
+        return `${line}\n\n${pair.a}……（演示生成，摘自「${pair.q}」的讨论）`
+      })
+      .join('\n')
+  )
 }
 
 // 演示库结构:目录集合 + 文件路径→内容(扁平存,树按需构建)
@@ -79,12 +97,13 @@ interface DemoVault {
 const VAULT_KEY = 'demo_archive_vault'
 
 // 预置演示档案(内容贴合项目真实情况;首次进入演示模式时播种)
+// 验收修改(第14条):内容中性化——去掉内部待办与未立项方向,日期与提交记录对齐(2026-11-25)
 const PRESET_VAULT: DemoVault = {
   dirs: ['会议记录'],
   files: {
     '流式输出实现笔记.md': `# 流式输出实现笔记
 
-- 后端把模型增量内容包装成 SSE 事件（text / reasoning / finish），以 [DONE] 结束
+- 后端把模型增量内容包装成 SSE 事件（text / reasoning / finish / error），正常结束时以 [DONE] 收尾
 - 前端用原生 fetch 读取 ReadableStream，按行解析 data: 前缀的 JSON
 - text 增量拼进当前气泡形成打字机效果，reasoning 折叠展示思考过程
 - 中断基于 AbortController，停止时保留已输出部分
@@ -94,14 +113,14 @@ const PRESET_VAULT: DemoVault = {
 
 ## 结论
 docu-mind 的定位是「会记事的 AI 聊天助手」：与多个大模型对话交流，
-聊出的内容和结论可一键总结落档，沉淀为 markdown 文档长期留存。
+聊出的内容和结论可以总结落档，沉淀为 markdown 文档长期留存。
 
 ## 待办
-- [ ] 会话侧栏的演示数据隔离方案
-- [ ] 文档问答（RAG）方向后续再评估
+- [x] 会话与归档数据在演示模式下的隔离
+- [ ] 把这个演示站分享给需要 AI 聊天助手的朋友
 
 > 这是一篇演示档案，用于展示 markdown 渲染与复选框效果。`,
-    '演示周记-11月24日.md': `# 演示周记（11月24日）
+    '演示周记-11月25日.md': `# 演示周记（11月25日）
 
 本周完成了演示模式的整体搭建：
 
@@ -110,7 +129,7 @@ docu-mind 的定位是「会记事的 AI 聊天助手」：与多个大模型对
 3. 归档演示数据与存储隔离
 
 > 这是一篇演示档案，可尝试编辑后保存，或删除后从回收站语义中体会操作反馈。`,
-    '会议记录/2026-11-24-演示方案讨论.md': `# 演示方案讨论（2026-11-24）
+    '会议记录/2026-11-25-演示方案讨论.md': `# 演示方案讨论（2026-11-25）
 
 - 线上站只部署前端，后端不上线
 - 访客进页自动弹介绍，关闭后标题旁保留演示标签

@@ -5,6 +5,7 @@ import { ArrowDown, ChatDotRound, Clock, Download, FolderOpened } from '@element
 import type { ChatMessage } from '@/types/chat'
 import BasicScrollContainer from '@/components/common/BasicScrollContainer.vue'
 import CvMessageItem from './CvMessageItem.vue'
+import { demoActive } from '@/api/demoStream'
 import logoImage from '@/assets/images/LOGO.png'
 
 interface Props {
@@ -44,12 +45,18 @@ const showWelcome = computed(() => !props.messages.length && !streamingMessage.v
 
 // 功能导览条目(图标+名称+一句话),灰色小字提醒可善用的四个能力
 // 手测反馈:临时会话与自由对话相邻(内容相关性),总结落档顺延第三
-const welcomeFeatures = [
+// 演示态改口(验收修改第8条):「不留痕,聊完即走」未实现(isTemporary 只写不读),演示站如实说「随时开一段新对话」;
+// 真实态文案不动——两态措辞分叉是有意的,待集成分支第二波实现不留痕后统一
+const welcomeFeatures = computed(() => [
   { icon: ChatDotRound, name: '自由对话', desc: '多模型接入，设置里可自配供应商' },
-  { icon: Clock, name: '临时会话', desc: '不留痕，聊完即走' },
+  {
+    icon: Clock,
+    name: '临时会话',
+    desc: demoActive.value ? '随时开一段新对话' : '不留痕，聊完即走',
+  },
   { icon: Download, name: '总结落档', desc: '聊完一键生成文档归档' },
   { icon: FolderOpened, name: '文件管理', desc: '归档文件随时查看与编辑' },
-]
+])
 
 const scrollToBottom = () => {
   const wrap = scrollRef.value?.scrollbar?.wrapRef
@@ -111,12 +118,13 @@ watch(
             </li>
           </ul>
         </div>
+        <!-- 验收修改第9条:监听名对齐子组件 emit 的 'delete'(原监听 'delete-message' 永远收不到,删除按钮点了没反应) -->
         <cv-message-item
           v-for="(item, idx) in messages"
           :key="idx"
           :message="item"
           @retry="emit('retry', idx)"
-          @delete-message="emit('delete-message', idx)"
+          @delete="emit('delete-message', idx)"
         />
         <cv-message-item v-if="streamingMessage" :message="streamingMessage" streaming />
         <div v-if="errorMsg" class="cv-messages__error">❌ {{ errorMsg }}</div>

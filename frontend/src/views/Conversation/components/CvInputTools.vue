@@ -84,18 +84,18 @@ const recording = ref(false)
 const pendingImages = ref<ChatImageData[]>([])
 
 const onUpload = () => {
-  // DM 演示模式(2026-11-25 拍板):线上演示占位提示待开发,不上传真图
+  // DM 演示模式(验收修改第15条,用户已定文案):功能已实现、演示态暂不支持——如实说明而非"待开发"
   if (demoActive.value) {
-    ElMessage.info('图片上传功能待开发，敬请期待')
+    ElMessage.info('演示模式暂不支持图片上传，本地运行后端后可用')
     return
   }
   uploadOpen.value = !uploadOpen.value
 }
 const onVoice = () => {
   if (props.isStreaming) return
-  // DM 演示模式(2026-11-25 拍板):线上演示占位提示待开发,不开麦
+  // DM 演示模式(验收修改第15条,用户已定文案):同上,功能已实现、演示态暂不支持
   if (demoActive.value) {
-    ElMessage.info('语音输入功能待开发，敬请期待')
+    ElMessage.info('演示模式暂不支持语音输入，本地运行后端后可用')
     return
   }
   recording.value = true
@@ -122,6 +122,12 @@ const onTranscribed = (text: string) => {
   }
 }
 const onSend = () => {
+  // 演示态流式输出中回车:拦下并提示、不动输入内容(验收修改第5条)——
+  // 演示态输入框流式中保持可用(访客可提前打字),真实态维持原行为(输入框流式中禁用)
+  if (props.isStreaming && demoActive.value) {
+    ElMessage.info('当前回复还在输出，结束后再发送')
+    return
+  }
   emit('send', pendingImages.value)
   pendingImages.value = []
   uploadOpen.value = false
@@ -138,7 +144,8 @@ const capabilityTags = (item?: AiModelItem) => {
 
 <template>
   <footer class="cv-input-tools">
-    <!-- DM 演示模式:示例问题行(仅演示模式渲染)——靠左排列,右侧留白避开悬在消息区底部中央的「回到底部」箭头 -->
+    <!-- DM 演示模式:示例问题行(仅演示模式渲染)——靠左排列,右侧留白避开悬在消息区底部中央的「回到底部」箭头;
+         流式输出中置灰(验收修改第18条):此前点击被静默忽略,现按钮态如实告知「等当前回复结束」 -->
     <div v-if="demoActive" class="cv-input-tools__demo-questions">
       <el-button
         v-for="item in DEMO_QUESTIONS"
@@ -146,6 +153,7 @@ const capabilityTags = (item?: AiModelItem) => {
         size="small"
         round
         plain
+        :disabled="isStreaming"
         @click="emit('ask', item.question)"
       >
         {{ item.question }}
@@ -180,11 +188,12 @@ const capabilityTags = (item?: AiModelItem) => {
         spellcheck="false"
         autocomplete="off"
         placeholder="输入消息，按 Enter 发送..."
-        :disabled="isStreaming"
+        :disabled="isStreaming && !demoActive"
         @keyup.enter="onSend"
       />
       <!-- 5a-3(批5a):el-select 二级分组改 el-cascader——hover 级联+可搜索+仅叶子可选+不显示全路径;F3 徽章在叶子节点渲染 -->
       <!-- 复测②:desc 介绍语移除(拼接文本是二级面板宽度跳动主因)+popper 定宽(见全局样式 cv-model-cascader) -->
+      <!-- 演示态置灰+占位文案(验收修改第10条):切换模型不会改变预置回复,如实标注防访客误会真模型在答 -->
       <el-cascader
         v-model="modelKey"
         class="cv-input-tools__model"
@@ -192,7 +201,8 @@ const capabilityTags = (item?: AiModelItem) => {
         :options="cascaderOptions"
         :props="cascaderProps"
         :show-all-levels="false"
-        placeholder="选择AI模型"
+        :disabled="demoActive"
+        :placeholder="demoActive ? '演示模式 · 预置回复' : '选择AI模型'"
         filterable
       >
         <template #default="{ data }">
@@ -267,6 +277,31 @@ const capabilityTags = (item?: AiModelItem) => {
 
   &__model {
     width: 180px; // 5a-3:级联后显示叶子短名+徽章,较原 select 稍宽
+  }
+
+  // 手机窄屏(验收修改第4条,两态生效):示例问题行改横向滑动(不再叠到会话栏/换行堆高);
+  // 输入行换行排列(390px 宽时级联与发送按钮折到第二行,输入框不再被挤没)
+  @media (max-width: 768px) {
+    padding: 8px 10px;
+
+    &__demo-questions {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-right: 40px; // 窄屏适度避让回底箭头(横滑优先保按钮可达)
+      -webkit-overflow-scrolling: touch;
+    }
+
+    &__row {
+      flex-wrap: wrap;
+
+      .el-input {
+        min-width: 140px; // 低于此宽逼输入框/级联换行,而不是全部挤一行
+      }
+    }
+
+    &__model {
+      width: 150px;
+    }
   }
 }
 </style>

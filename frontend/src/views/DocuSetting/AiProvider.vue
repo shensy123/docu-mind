@@ -11,6 +11,7 @@ import {
   type ProviderConfig,
   type ProviderModelItem,
 } from '@/types/chat/aiProvider'
+import { demoActive } from '@/api/demoStream'
 import { useProviderStore } from '@/store/provider'
 import { useConversationStore } from '@/store/conversation'
 import { fetchProviderModels } from '@/api/provider'
@@ -144,6 +145,11 @@ const deleteAllSessions = () => {
 
 // ---------- 探测(「获取模型列表」单路径,批3.5 A2 合并原「测试连接」;经 /chat/models 中转) ----------
 const probeModels = async () => {
+  // 演示模式(验收修改第13条):探测经 bff 中转,无后端必失败弹「连接失败」——换成如实提示
+  if (demoActive.value) {
+    ElMessage.info('演示模式暂不支持，本地运行后端后可用')
+    return
+  }
   if (!form.baseURL.trim() || !form.apiKey.trim()) {
     ElMessage.warning('请先填写 API 地址与 API Key')
     return

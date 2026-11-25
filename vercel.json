@@ -3,5 +3,11 @@
   "framework": "vite",
   "installCommand": "npm ci",
   "buildCommand": "npm run build -w frontend",
-  "outputDirectory": "frontend/dist"
+  "outputDirectory": "frontend/dist",
+  "rewrites": [
+    { "source": "/chat/:path*", "destination": "/chat/:path*" },
+    { "source": "/api/:path*", "destination": "/api/:path*" },
+    { "source": "/voice/:path*", "destination": "/voice/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
 }

@@ -4,7 +4,7 @@
 // 约束:abortController 生命周期封闭于本层,onScopeDispose 自动中止在途请求;组件只消费返回的 api
 import type { ChatImageData, ChatMessage, SessionItem } from '@/types/chat'
 import { chatQwenStream } from '@/api/chat'
-import { demoActive, runDemoStream } from '@/api/demoStream'
+import { demoActive, DEMO_MODEL_KEY, runDemoStream } from '@/api/demoStream'
 import { resolveModelRouting, useAiModel } from '@/composables/useAiModel'
 import { toOpenAIMessage } from '@/nightlab/multimodal'
 import { useConversationStore } from '@/store/conversation'
@@ -144,11 +144,16 @@ export function useConversationChat(store: ReturnType<typeof useConversationStor
       images: sendImages,
     }
 
+    // 发送前演示标记快照:发完后由 false 变 true = 本次请求中途才切进演示模式
+    // (chat 404/网络错误触发激活,store 的 watch 清空了当前会话,回复按串台守卫会被丢弃)
+    const wasDemo = demoActive.value
+
     if (firstMessage.value) {
       const newSessionData: SessionItem = {
         id: genarateSessionId(),
         title: buildTitle(sendText),
-        modelKey: store.currentModelKey,
+        // 演示态会话不挂真实模型名(验收修改第10条:回复是预置内容,与所选模型无关)
+        modelKey: demoActive.value ? DEMO_MODEL_KEY : store.currentModelKey,
         updatedTime: new Date(),
         messages: [userMsg],
       }
@@ -159,6 +164,20 @@ export function useConversationChat(store: ReturnType<typeof useConversationStor
     }
 
     const replayMessage = await requestReply()
+
+    // 中途激活(验收修改第17条):watch 已把会话清空、回复无处落——在演示键重建会话补全这次问答,
+    // 界面不再跳回欢迎页丢消息;激活前旧会话里的那条用户消息保留(如实记录,不回删真实数据)
+    if (!wasDemo && demoActive.value) {
+      const newSessionData: SessionItem = {
+        id: genarateSessionId(),
+        title: buildTitle(sendText),
+        modelKey: DEMO_MODEL_KEY,
+        updatedTime: new Date(),
+        messages: [userMsg, replayMessage],
+      }
+      store.createSession(newSessionData)
+      return
+    }
     commitReply(replayMessage)
   }
 

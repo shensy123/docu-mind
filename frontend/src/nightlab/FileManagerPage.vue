@@ -4,8 +4,9 @@
 // F5 基座:左=归档目录树(el-tree) 右=markdown 查看/基础编辑/保存;5b-3 增文件夹 CRUD 与三点菜单
 import { Back, FolderAdd, MoreFilled, Refresh, View, Edit } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus' // ElMessageBox 不在 auto-import 生效集(见 CvMenu.vue 同款显式引入)
-import 'element-plus/es/components/message-box/style/css' // 显式引入绕过 unplugin 解析,须手动补按需样式
+import 'element-plus/es/components/message-box/style/css' // 显式引入绕过 unplugin 解析,须手动补按需样式,否则弹窗 overlay 定位 CSS 缺失、弹窗渲染在页面底部
 import MarkdownIt from 'markdown-it'
+import { demoActive } from '@/api/demoStream'
 import {
   createArchiveDir,
   deleteArchiveEntry,
@@ -196,10 +197,15 @@ const confirmMove = async () => {
 }
 
 const removeEntry = async (node: ArchiveNode) => {
+  // 演示库无回收站(demoArchive 直接移除),提示语不能沿用真实环境口径(验收修改第13条):
+  // 真实态=bff 移入 _trash 可找回;演示态如实说「删除后不可恢复」
+  const trashTip = demoActive.value
+    ? '演示库中删除后不可恢复'
+    : '移入回收站,可在 bff/data/_trash 找回'
   const tip =
     node.type === 'dir'
-      ? `将删除文件夹「${node.name}」及其全部内容(移入回收站,可在 bff/data/_trash 找回)`
-      : `将删除文件「${node.name}」(移入回收站,可在 bff/data/_trash 找回)`
+      ? `将删除文件夹「${node.name}」及其全部内容(${trashTip})`
+      : `将删除文件「${node.name}」(${trashTip})`
   try {
     await ElMessageBox.confirm(tip, '删除', { type: 'warning' })
   } catch {
@@ -207,7 +213,7 @@ const removeEntry = async (node: ArchiveNode) => {
   }
   try {
     await deleteArchiveEntry(node.path)
-    ElMessage.success('已移入回收站')
+    ElMessage.success(demoActive.value ? '已从演示库删除' : '已移入回收站')
     loadTree()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '删除失败')
@@ -242,6 +248,16 @@ onMounted(async () => {
     <header class="file-manager__header">
       <el-button :icon="Back" text @click="router.push('/conversation')">返回对话</el-button>
       <h1 class="file-manager__title">文件管理</h1>
+      <!-- 演示标识(验收修改第13条):此页演示态走本地演示库(demo_archive_vault),与真实归档目录隔离 -->
+      <el-tag
+        v-if="demoActive"
+        class="file-manager__demo-tag"
+        type="warning"
+        effect="plain"
+        size="small"
+      >
+        演示模式 · 预置演示库
+      </el-tag>
       <span class="file-manager__spacer" />
       <el-button size="small" :icon="FolderAdd" @click="createDir('')">新建文件夹</el-button>
       <el-tooltip content="刷新目录">
@@ -398,6 +414,10 @@ onMounted(async () => {
     margin: 0;
     font-size: 20px;
     color: var(--el-text-color-primary);
+  }
+
+  &__demo-tag {
+    flex-shrink: 0;
   }
 
   &__spacer {
