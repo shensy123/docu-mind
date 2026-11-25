@@ -1,16 +1,42 @@
 <!-- 聊天区容器(垂直):标题行 + 消息窗口(CvMessages) + 输入工具条(CvInputTools)。流式编排在 useConversationChat,状态在 store/conversation.ts -->
 <script setup lang="ts">
-import { Plus, Clock } from '@element-plus/icons-vue'
+import { ChatDotRound, Clock, Download, Expand, Fold, FolderOpened } from '@element-plus/icons-vue'
 import BasicLayout from '@/components/common/BasicLayout.vue'
 import CvMessages from './CvMessages.vue'
 import CvInputTools from './CvInputTools.vue'
-import CvDemoPanel from './CvDemoPanel.vue'
+import CvDemoDialog from './CvDemoDialog.vue'
+import ArchiveDialog from '@/nightlab/ArchiveDialog.vue'
+import { demoActive, probeBackend } from '@/api/demoStream'
 import { useConversationStore } from '@/store/conversation'
 import { useAiModel } from '@/composables/useAiModel'
 import { useConversationChat } from '@/composables/useConversationChat'
 
+// 复测⑤(批5a):侧栏收展——按钮在本组件标题行最左,CvSidebar 依 sidebarCollapsed 完全收起
+interface Props {
+  sidebarCollapsed?: boolean
+}
+const props = withDefaults(defineProps<Props>(), { sidebarCollapsed: false })
+const emit = defineEmits<{ 'toggle-sidebar': [] }>()
+
 const store = useConversationStore()
 const { modelList } = useAiModel()
+const router = useRouter()
+
+// F4 总结落档(夜循环试点①):入口在标题行;模型展示名用于落档 frontmatter
+// (computed 中转 store ref,同下方 messages/title 惯例)
+const archiveVisible = ref(false)
+const session = computed(() => store.currentSession)
+const activeModelKey = computed(() => store.currentModelKey)
+const currentModel = computed(
+  () =>
+    modelList.value.find(item => item.modelKey === activeModelKey.value)?.label ||
+    activeModelKey.value
+)
+// 访客模型 label 形如「供应商名｜模型名」,取前段作 provider;内置模型无供应商
+const currentProvider = computed(() => {
+  const item = modelList.value.find(i => i.modelKey === activeModelKey.value)
+  return item?.label.includes('｜') ? item.label.split('｜')[0] : ''
+})
 
 const {
   inputText,
@@ -24,11 +50,8 @@ const {
 } = useConversationChat(store)
 
 const messages = computed(() => store.currentSession.messages || [])
-const title = computed(() => store.currentSession.title || '新会话（New Chat Session）')
-// 问候语只在内置出厂模型上定义;访客自配模型无 greeting,回落空串(消息窗口按空处理)
-const greeting = computed(
-  () => modelList.value.find(item => item.modelKey === store.currentModelKey)?.greeting || ''
-)
+// 复测⑥:新会话标题 fallback 去英文括号(无信息量)
+const title = computed(() => store.currentSession.title || '新会话')
 const modelKey = computed({
   get: () => store.currentModelKey,
   set: (key: string) => store.updateModelKey(key),
@@ -43,24 +66,63 @@ const askDemoQuestion = (question: string) => {
   inputText.value = question
   sendMessage()
 }
+
+// 演示模式(2026-11-25 改版):进页探测后端,不在线则自动弹一次介绍;
+// 此后常驻形态=标题旁「演示模式」标签(点击回看介绍与示例问题),不再占用消息区/输入区空间
+const demoIntroVisible = ref(false)
+onMounted(async () => {
+  await probeBackend()
+  if (demoActive.value) demoIntroVisible.value = true
+})
 </script>
 
 <template>
   <basic-layout direction="vertical" class="cv-panel">
     <header class="cv-panel__header">
+      <!-- 复测⑤:侧栏收展按钮(标题最左,二态图标);展开=Fold 收起 / 收起=Expand 展开 -->
+      <el-tooltip :content="props.sidebarCollapsed ? '展开会话列表' : '收起会话列表'">
+        <el-icon class="cv-panel__action" @click="emit('toggle-sidebar')">
+          <Fold v-if="!props.sidebarCollapsed" />
+          <Expand v-else />
+        </el-icon>
+      </el-tooltip>
       <h1 class="cv-panel__title">{{ title }}</h1>
+      <!-- 演示模式常驻标识:标题旁小标签,点击回看介绍弹窗(示例问题在弹窗里) -->
+      <el-tag
+        v-if="demoActive"
+        class="cv-panel__demo-tag"
+        type="warning"
+        effect="plain"
+        size="small"
+        @click="demoIntroVisible = true"
+      >
+        演示模式
+      </el-tag>
       <div class="cv-panel__actions">
+        <el-tooltip content="总结落档">
+          <el-icon
+            class="cv-panel__action"
+            :class="{ 'is-disabled': !messages.length }"
+            @click="messages.length && (archiveVisible = true)"
+          >
+            <Download />
+          </el-icon>
+        </el-tooltip>
+        <el-tooltip content="文件管理">
+          <el-icon class="cv-panel__action" @click="router.push('/files')"
+            ><FolderOpened
+          /></el-icon>
+        </el-tooltip>
         <el-tooltip content="临时对话">
           <el-icon class="cv-panel__action" @click="onTemporaryChat"><Clock /></el-icon>
         </el-tooltip>
         <el-tooltip content="开启新对话">
-          <el-icon class="cv-panel__action" @click="newSession"><Plus /></el-icon>
+          <el-icon class="cv-panel__action" @click="newSession"><ChatDotRound /></el-icon>
         </el-tooltip>
       </div>
     </header>
     <cv-messages
       :messages="messages"
-      :greeting="greeting"
       :is-streaming="isStreaming"
       :stream-text="streamText"
       :stream-reasoning="streamReasoning"
@@ -68,7 +130,6 @@ const askDemoQuestion = (question: string) => {
       @retry="retryMessage"
       @delete-message="deleteChatMessage"
     />
-    <cv-demo-panel @ask="askDemoQuestion" />
     <cv-input-tools
       v-model:input-text="inputText"
       v-model:model-key="modelKey"
@@ -77,6 +138,16 @@ const askDemoQuestion = (question: string) => {
       @send="sendMessage"
       @stop-streaming="stopStreaming"
     />
+    <!-- F4 总结落档(夜循环试点①):入口图标在标题行 -->
+    <archive-dialog
+      v-model:model-value="archiveVisible"
+      :session="session"
+      :model-key="activeModelKey"
+      :model-label="currentModel"
+      :provider-label="currentProvider"
+    />
+    <!-- 演示模式:介绍弹窗(进页自动弹一次,标签点击回看) -->
+    <cv-demo-dialog v-model="demoIntroVisible" @ask="askDemoQuestion" />
   </basic-layout>
 </template>
 
@@ -94,6 +165,12 @@ const askDemoQuestion = (question: string) => {
     margin: 0;
     font-size: 20px;
     color: var(--el-text-color-primary);
+  }
+
+  &__demo-tag {
+    flex-shrink: 0;
+    margin-left: 4px;
+    cursor: pointer;
   }
 
   &__actions {

@@ -1,7 +1,13 @@
-<!-- 输入工具条:＋(前)/语音(后)扩展位 + 输入 + 模型选择 + 发送/停止。扩展位挂预留空组件(v-show) -->
+<!-- 输入工具条:＋(前)/语音(后)扩展位 + 输入 + 模型选择(二级分组) + 发送/停止。扩展位挂预留空组件(v-show) -->
+<!-- 夜循环试点①(2026-11-21):扩展位接线——＋=F2 图片上传(压缩+待发缩略条),语音=F1 录音转写(结果回填输入框);
+     模型下拉加 F3 能力徽章(视觉/语音,启发式标注不硬拦)。U3 二级分组(批3.5)与 F3 徽章在下拉内共存(集成分支融合) -->
+<!-- 5a-3(批5a):U3 二级分组的实现形态由 el-option-group 改 el-cascader(hover 级联/可搜索/仅叶子可选);F3 徽章与 desc 移入节点插槽 -->
 <script setup lang="ts">
+import { nextTick, ref } from 'vue'
 import { Plus, Microphone } from '@element-plus/icons-vue'
 import type { AiModelItem } from '@/types/chat/aiModel'
+import { CUSTOM_MODEL_PREFIX } from '@/composables/useAiModel'
+import type { ChatImageData } from '@/types/chat'
 import CvUploadEntry from './CvUploadEntry.vue'
 import CvVoiceRecorder from './CvVoiceRecorder.vue'
 
@@ -9,58 +15,174 @@ interface Props {
   isStreaming?: boolean
   modelList?: AiModelItem[]
 }
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   isStreaming: false,
   modelList: () => [],
 })
 
-const emit = defineEmits<{ send: []; 'stop-streaming': [] }>()
+// F2:send 携带待发图片(压缩后 dataUrl);空文案+有图也允许发送(视觉模型纯图提问)
+const emit = defineEmits<{ send: [images: ChatImageData[]]; 'stop-streaming': [] }>()
 
 const inputText = defineModel<string>('inputText', { default: '' })
 const modelKey = defineModel<string>('modelKey', { default: '' })
 
-// 扩展预留:＋/语音暂未实现,点击 toast 提示"待开发"避免无反馈;
-// 入口组件与 v-show 结构保留(uploadOpen/recording 恒 false),后续步骤接入真实交互时替换 onUpload/onVoice
+// U3(批3.5):二级分组——内置出厂模型归「内置(试用)」组,访客自配模型按供应商分组(组名取 label 的供应商名前缀)
+interface ModelGroup {
+  label: string
+  options: AiModelItem[]
+}
+
+const modelGroups = computed<ModelGroup[]>(() => {
+  const builtin: ModelGroup = { label: '内置（试用）', options: [] }
+  const custom = new Map<string, ModelGroup>()
+  for (const item of props.modelList) {
+    if (item.modelKey.startsWith(CUSTOM_MODEL_PREFIX)) {
+      let group = custom.get(item.provider)
+      if (!group) {
+        group = { label: item.label.split('｜')[0] || item.label, options: [] }
+        custom.set(item.provider, group)
+      }
+      group.options.push(item)
+    } else {
+      builtin.options.push(item)
+    }
+  }
+  return builtin.options.length ? [builtin, ...custom.values()] : [...custom.values()]
+})
+
+// 组内短名:访客模型 label 带「供应商名｜」前缀,组头已示供应商名,去前缀防重复;内置模型无前缀原样展示
+const optionLabel = (item: AiModelItem) =>
+  item.modelKey.startsWith(CUSTOM_MODEL_PREFIX)
+    ? item.label.split('｜').slice(1).join('｜') || item.label
+    : item.label
+
+// 5a-3(批5a):模型选择器改 el-cascader——数据源 modelList→级联树(来源→模型),叶子携带原条目供节点渲染
+// emitPath:false 关键:v-model 只写叶子 value(modelKey 字符串);默认 true 会写整条路径数组污染 store(复测缺陷①)
+const cascaderProps = { expandTrigger: 'hover', emitPath: false } as const
+const cascaderOptions = computed(() =>
+  modelGroups.value.map(group => ({
+    value: group.label,
+    label: group.label,
+    children: group.options.map(item => ({
+      value: item.modelKey,
+      label: optionLabel(item),
+      item,
+    })),
+  }))
+)
+
+// ---------- F1/F2 扩展位(原「待开发」toast 占位,夜循环试点①接真实交互) ----------
 const uploadOpen = ref(false)
 const recording = ref(false)
+// 待发图片:由 CvUploadEntry 经 v-model 双向维护,send 时带走并清空
+const pendingImages = ref<ChatImageData[]>([])
 
-const onUpload = () => ElMessage.info('上传功能待开发')
-const onVoice = () => ElMessage.info('语音功能待开发')
+const onUpload = () => {
+  uploadOpen.value = !uploadOpen.value
+}
+const onVoice = () => {
+  if (props.isStreaming) return
+  recording.value = true
+}
+// F1 转写结果回填输入框(不自动发送——错字可改,主权留用户)
+// 语音转写回填:光标处插入(替换选中区,前后衔接补空格);取不到光标信息时兜底追加末尾
+// (此前为整体覆盖 inputText,已有内容被二次录音清空)
+const inputRef = ref<{ input?: HTMLInputElement }>()
+const onTranscribed = (text: string) => {
+  const el = inputRef.value?.input
+  const cur = inputText.value ?? ''
+  if (el && typeof el.selectionStart === 'number') {
+    const start = el.selectionStart
+    const end = el.selectionEnd
+    const needSpace = start > 0 && !/\s$/.test(cur.slice(0, start)) && !/^\s/.test(text)
+    const insert = (needSpace ? ' ' : '') + text
+    inputText.value = cur.slice(0, start) + insert + cur.slice(end)
+    nextTick(() => {
+      el.focus()
+      el.setSelectionRange(start + insert.length, start + insert.length)
+    })
+  } else {
+    inputText.value = cur ? cur + (/\s$/.test(cur) ? '' : ' ') + text : text
+  }
+}
+const onSend = () => {
+  emit('send', pendingImages.value)
+  pendingImages.value = []
+  uploadOpen.value = false
+}
+
+// F3:能力徽章展示名(无能力或未知不渲染);参数可空防御=组节点(一级)无 item 条目
+const capabilityTags = (item?: AiModelItem) => {
+  const tags: string[] = []
+  if (item?.capabilities?.vision) tags.push('视觉')
+  if (item?.capabilities?.audio) tags.push('语音')
+  return tags
+}
 </script>
 
 <template>
   <footer class="cv-input-tools">
-    <cv-upload-entry v-show="uploadOpen" class="cv-input-tools__extend" />
-    <cv-voice-recorder v-show="recording" class="cv-input-tools__extend" />
+    <!-- v-if(非 main 版占位期的 v-show):挂载=开始会话(语音开麦/上传选图),关闭=销毁停麦——
+         v-show 会让 CvVoiceRecorder 在页面加载时就 onMounted 请求麦克风权限(夜循环自测发现的设计缺陷) -->
+    <cv-upload-entry
+      v-if="uploadOpen"
+      v-model:images="pendingImages"
+      class="cv-input-tools__extend"
+    />
+    <cv-voice-recorder
+      v-if="recording"
+      class="cv-input-tools__extend"
+      @close="recording = false"
+      @transcribed="onTranscribed"
+    />
     <div class="cv-input-tools__row">
       <el-icon class="cv-input-tools__tool" @click="onUpload"><Plus /></el-icon>
-      <el-icon class="cv-input-tools__tool" @click="onVoice"><Microphone /></el-icon>
+      <el-icon
+        class="cv-input-tools__tool"
+        :class="{ 'is-disabled': isStreaming }"
+        @click="onVoice"
+      >
+        <Microphone />
+      </el-icon>
       <el-input
+        ref="inputRef"
         v-model="inputText"
         type="text"
         spellcheck="false"
         autocomplete="off"
         placeholder="输入消息，按 Enter 发送..."
         :disabled="isStreaming"
-        @keyup.enter="emit('send')"
+        @keyup.enter="onSend"
       />
-      <el-select
+      <!-- 5a-3(批5a):el-select 二级分组改 el-cascader——hover 级联+可搜索+仅叶子可选+不显示全路径;F3 徽章在叶子节点渲染 -->
+      <!-- 复测②:desc 介绍语移除(拼接文本是二级面板宽度跳动主因)+popper 定宽(见全局样式 cv-model-cascader) -->
+      <el-cascader
         v-model="modelKey"
         class="cv-input-tools__model"
+        popper-class="cv-model-cascader"
+        :options="cascaderOptions"
+        :props="cascaderProps"
+        :show-all-levels="false"
         placeholder="选择AI模型"
         filterable
       >
-        <el-option
-          v-for="item in modelList"
-          :key="item.modelKey"
-          :label="item.label"
-          :value="item.modelKey"
-        >
-          <span>{{ item.label }}</span>
-          <span class="cv-input-tools__model-desc">{{ item.desc }}</span>
-        </el-option>
-      </el-select>
-      <el-button v-show="!isStreaming" type="primary" @click="emit('send')">发送</el-button>
+        <template #default="{ data }">
+          <span class="cv-model-cascader__name">{{ data.label }}</span>
+          <!-- F3(夜循环试点①):能力徽章,启发式标注仅供提示;守卫=组节点(一级)无 item,勿删(复测③白屏教训) -->
+          <template v-if="data.item">
+            <el-tag
+              v-for="tag in capabilityTags(data.item as AiModelItem)"
+              :key="tag"
+              size="small"
+              :type="tag === '语音' ? 'warning' : 'success'"
+              effect="plain"
+            >
+              {{ tag }}
+            </el-tag>
+          </template>
+        </template>
+      </el-cascader>
+      <el-button v-show="!isStreaming" type="primary" @click="onSend">发送</el-button>
       <el-button v-show="isStreaming" type="danger" plain @click="emit('stop-streaming')">
         停止
       </el-button>
@@ -96,16 +218,46 @@ const onVoice = () => ElMessage.info('语音功能待开发')
     &:hover {
       color: var(--el-color-primary);
     }
+
+    // F1:流式中麦克风禁用态
+    &.is-disabled {
+      color: var(--el-text-color-placeholder);
+      cursor: not-allowed;
+    }
   }
 
   &__model {
-    width: 160px;
+    width: 180px; // 5a-3:级联后显示叶子短名+徽章,较原 select 稍宽
+  }
+}
+</style>
+
+<style lang="scss">
+// 5a-3 复测②(批5a):级联面板定宽——面板 teleport 到 body,scoped 样式不命中,须走全局样式(popper-class 挂钩)。
+// 每列恒宽消除「移入不同供应商二级面板宽度跳动」;超长模型名省略兜底
+.cv-model-cascader {
+  .el-cascader-menu {
+    width: 220px;
+    min-width: 220px;
+    max-width: 220px;
   }
 
-  &__model-desc {
-    margin-left: 8px;
-    font-size: 12px;
-    color: var(--el-text-color-secondary);
+  .el-cascader-node__label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  &__name {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .el-tag {
+    flex-shrink: 0;
   }
 }
 </style>

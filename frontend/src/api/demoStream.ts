@@ -3,13 +3,18 @@
 // 溯源:DM 线上演示模式任务(2026-11-25);预置内容取自项目真实情况,思考过程显式标注为预置,不冒充真实模型
 // 约束:不引入新依赖;demoActive 为模块级标记,页面刷新即复位(后端恢复后行为随之恢复)
 
-import type { ChatMessage } from '@/types/chat'
 import type { StreamCallbacks } from '@/api/chat'
 
 export interface DemoQA {
   question: string
   reasoning: string
   answer: string
+}
+
+// 最小结构消息:兼容 toOpenAIMessage 转换后的请求体(带图消息 content 为数组,取字符串)
+interface DemoStreamMessage {
+  role: string
+  content: string | unknown[]
 }
 
 // 示例问题与预置回答(各 150~300 字,内容为项目真实情况)
@@ -44,15 +49,29 @@ export const DEMO_QUESTIONS: DemoQA[] = [
   },
 ]
 
-// 自由输入的兜底回复:说明演示模式只准备了示例问题的回答,并引导点击示例问题
+// 自由输入的兜底回复:说明演示模式只准备了示例问题的回答,并引导点标题旁标签回看示例问题
 const FALLBACK_REPLY =
-  '演示模式说明：这个线上演示站没有部署后端服务，只预置了几个示例问题的回答。请点击输入框上方的示例问题按钮，即可看到完整的流式输出效果。想要真实对话，请在本地运行后端（bff）后再试。'
+  '演示模式说明：这个线上演示站没有部署后端服务，只预置了几个示例问题的回答。点击标题旁的「演示模式」标签即可查看并试用示例问题。想要真实对话，请在本地运行后端（bff）后再试。'
 
-// 演示模式标记:由 api/chat.ts 在聊天请求 404/网络错误时置 true,界面据此显示演示标识与示例问题
+// 演示模式标记:进页探测(probeBackend)或聊天请求 404/网络错误(api/chat.ts)时置 true
 export const demoActive = ref(false)
 
 export const activateDemoMode = () => {
   demoActive.value = true
+}
+
+// 进页探测:GET /api/sessions(经 vite proxy 转发到 bff GET /sessions)——
+// 404/502/503 或网络失败 = 当前环境没有后端 → 提前激活演示模式,让界面进页即呈现演示标识与介绍弹窗。
+// 后端在线则返回 200 无副作用;与 api/chat.ts 内的首发检测互为补充,失败不阻塞任何功能
+export async function probeBackend() {
+  if (demoActive.value) return
+  try {
+    const response = await fetch('/api/sessions')
+    if ([404, 502, 503].includes(response.status)) activateDemoMode()
+  } catch {
+    // 网络级失败(如 Failed to fetch)同样视为后端不在线
+    activateDemoMode()
+  }
 }
 
 const findDemoQA = (question: string) => DEMO_QUESTIONS.find(item => item.question === question)
@@ -86,15 +105,16 @@ const pushChunks = async (
   }
 }
 
-// 本地模拟流:先推预置思考过程(展示折叠交互),停顿后再推正文;取最后一条用户消息匹配预置问答。
+// 本地模拟流:先推预置思考过程(展示折叠交互),停顿后再推正文;取最后一条字符串正文的用户消息匹配预置问答。
 // 中断语义对齐 chat.ts 的 AbortError 分支:onComplete(''),由上层保留已输出内容并标记中断
 export async function runDemoStream(
-  messages: ChatMessage[],
+  messages: DemoStreamMessage[],
   callbacks: StreamCallbacks,
   signal: AbortSignal
 ) {
   const { onToken, onReasoning, onComplete } = callbacks
-  const question = [...messages].reverse().find(item => item.role === 'user')?.content || ''
+  const lastUser = [...messages].reverse().find(item => item.role === 'user')
+  const question = typeof lastUser?.content === 'string' ? lastUser.content : ''
   const qa = findDemoQA(question)
 
   const reasoning = qa?.reasoning || ''
