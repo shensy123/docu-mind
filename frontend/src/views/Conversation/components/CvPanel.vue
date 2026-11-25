@@ -137,6 +137,7 @@ onMounted(async () => {
       :model-list="modelList"
       @send="sendMessage"
       @stop-streaming="stopStreaming"
+      @ask="askDemoQuestion"
     />
     <!-- F4 总结落档(夜循环试点①):入口图标在标题行 -->
     <archive-dialog
@@ -146,8 +147,8 @@ onMounted(async () => {
       :model-label="currentModel"
       :provider-label="currentProvider"
     />
-    <!-- 演示模式:介绍弹窗(进页自动弹一次,标签点击回看) -->
-    <cv-demo-dialog v-model="demoIntroVisible" @ask="askDemoQuestion" />
+    <!-- 演示模式:介绍弹窗(进页自动弹一次,标签点击回看);示例问题在输入框上方(CvInputTools) -->
+    <cv-demo-dialog v-model="demoIntroVisible" />
   </basic-layout>
 </template>
 

@@ -11,6 +11,8 @@ import { useProviderStore } from '@/store/provider'
 import { buildArchiveDocument } from '@/nightlab/sanitize'
 import { saveArchiveFile } from '@/nightlab/api'
 import { toValue } from 'vue'
+import { demoActive } from '@/api/demoStream'
+import { demoBuildContent, demoBuildDraft, demoBuildSummary } from '@/api/demoArchive'
 
 // 会话与模型由 CvPanel 传入(入口在标题行);对话框自治总结→编辑→落档全流程
 const props = defineProps<{
@@ -93,6 +95,12 @@ const generate = async () => {
   generating.value = true
   summary.value = ''
   abortController = new AbortController()
+  // DM 演示模式:无后端,总结由本地拼装(不打模型),形状与真实总结一致可编辑可落档
+  if (demoActive.value) {
+    summary.value = demoBuildSummary(props.session.messages)
+    generating.value = false
+    return
+  }
   // toValue 解 store 上的 providers ref;passthrough 依 main 版签名收窄为 undefined
   const routing = makeRouting()
   try {
@@ -123,6 +131,13 @@ const generateDraft = async () => {
   draftRationale.value = ''
   draftOutline.value = ''
   structAbort = new AbortController()
+  // DM 演示模式:草案由本地拼装(不打模型),走同一 parseDraft 解析保持两段结构
+  if (demoActive.value) {
+    parseDraft(demoBuildDraft(props.session.messages || []))
+    structStep.value = 'draft'
+    generatingDraft.value = false
+    return
+  }
   const routing = makeRouting()
   const ideaPart = structureIdea.value.trim()
     ? `用户的结构想法(在此基础上微调补充,不必盲从):\n${structureIdea.value.trim()}`
@@ -173,6 +188,12 @@ const generateContent = async () => {
   structuredContent.value = ''
   structStep.value = 'content'
   structAbort = new AbortController()
+  // DM 演示模式:正文按大纲本地填充(不打模型)
+  if (demoActive.value) {
+    structuredContent.value = demoBuildContent(draftOutline.value, props.session.messages || [])
+    generatingContent.value = false
+    return
+  }
   const routing = makeRouting()
   try {
     await chatQwenStream(

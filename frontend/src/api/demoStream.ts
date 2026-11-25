@@ -17,14 +17,14 @@ interface DemoStreamMessage {
   content: string | unknown[]
 }
 
-// 示例问题与预置回答(各 150~300 字,内容为项目真实情况)
+// 示例问题与预置回答(各 150~300 字,内容为项目真实情况;定位口径=会记事的 AI 聊天助手,不提文档问答/主题)
 export const DEMO_QUESTIONS: DemoQA[] = [
   {
     question: '这个项目做了什么？',
     reasoning:
       '（演示模式的预置思考过程，用于展示折叠交互）先定位问题对应的板块：项目定位与结构，再提取 frontend 与 bff 的分工，最后用一句话收束。',
     answer:
-      'docu-mind 是一个 AI 文档问答助手 monorepo：frontend 是 Vue 3 + TypeScript 的单页应用，提供多模型聊天、会话管理、文档管理与主题切换；bff 是 Express 后端转发层，把聊天请求代理到通义千问、DeepSeek、豆包等模型，前端不持有任何密钥。整体用 npm workspaces 统一管理，并配有 husky、lint-staged、commitlint 等工程化门禁。',
+      'docu-mind 是一个会记事的 AI 聊天助手：你可以在这里与通义千问、DeepSeek、豆包等多个大模型对话交流，会话记录统一管理、随时翻阅；聊出的内容和结论可以一键总结落档，沉淀为 markdown 文档长期留存，归档后的文件支持文件夹管理、查看、编辑与回收站删除。前端是 Vue 3 + TypeScript，后端 bff 负责代理各家模型，密钥不落在浏览器。',
   },
   {
     question: '流式输出是怎么实现的？',
@@ -49,9 +49,9 @@ export const DEMO_QUESTIONS: DemoQA[] = [
   },
 ]
 
-// 自由输入的兜底回复:说明演示模式只准备了示例问题的回答,并引导点标题旁标签回看示例问题
+// 自由输入的兜底回复:说明演示模式只准备了示例问题的回答,并引导点输入框上方的示例问题
 const FALLBACK_REPLY =
-  '演示模式说明：这个线上演示站没有部署后端服务，只预置了几个示例问题的回答。点击标题旁的「演示模式」标签即可查看并试用示例问题。想要真实对话，请在本地运行后端（bff）后再试。'
+  '演示模式说明：这个线上演示站没有部署后端服务，只预置了几个示例问题的回答。点击输入框上方的示例问题，即可看到完整的流式输出效果。想要真实对话，请在本地运行后端（bff）后再试。'
 
 // 演示模式标记:进页探测(probeBackend)或聊天请求 404/网络错误(api/chat.ts)时置 true
 export const demoActive = ref(false)
@@ -62,9 +62,17 @@ export const activateDemoMode = () => {
 
 // 进页探测:GET /api/sessions(经 vite proxy 转发到 bff GET /sessions)——
 // 404/502/503 或网络失败 = 当前环境没有后端 → 提前激活演示模式,让界面进页即呈现演示标识与介绍弹窗。
-// 后端在线则返回 200 无副作用;与 api/chat.ts 内的首发检测互为补充,失败不阻塞任何功能
-export async function probeBackend() {
-  if (demoActive.value) return
+// 后端在线则返回 200 无副作用;与 api/chat.ts 内的首发检测互为补充,失败不阻塞任何功能。
+// App.vue 启动即调(全路由生效,/files 等非对话页也能激活);CvPanel 再调属幂等
+let probePromise: Promise<void> | null = null
+
+export function probeBackend(): Promise<void> {
+  if (demoActive.value) return Promise.resolve()
+  probePromise ??= doProbe()
+  return probePromise
+}
+
+const doProbe = async () => {
   try {
     const response = await fetch('/api/sessions')
     if ([404, 502, 503].includes(response.status)) activateDemoMode()
@@ -73,6 +81,59 @@ export async function probeBackend() {
     activateDemoMode()
   }
 }
+
+// 等探测出结论(用于 archive 系接口分流前消竞态:子组件请求可能先于探测完成发出)。
+// 从未探测(如单测环境)则立即放行,不阻塞
+export const whenProbed = () => probePromise ?? Promise.resolve()
+
+// 演示会话预置数据(第三轮):侧栏会话列表的演示内容——useChatSession 演示分支首次读取时播种,
+// 存 demo_chat_session_* 键,与真实 chat_session_* 完全隔离
+export interface DemoSeedSession {
+  id: string
+  title: string
+  modelKey: string
+  updatedAt: string // ISO 时间(侧栏日期分组用:1 条今天,2 条昨天)
+  messages: { role: 'user' | 'assistant'; content: string; reasoning?: string }[]
+}
+
+const qa = (idx: number) => DEMO_QUESTIONS[idx]!
+
+export const DEMO_SEED_SESSIONS: DemoSeedSession[] = [
+  {
+    id: 'demo-intro-note',
+    title: '这个项目做了什么？',
+    modelKey: 'qwen3.8-flash',
+    updatedAt: new Date().toISOString(),
+    messages: [
+      { role: 'user', content: qa(0).question },
+      { role: 'assistant', content: qa(0).answer, reasoning: qa(0).reasoning },
+    ],
+  },
+  {
+    id: 'demo-stream-note',
+    title: '流式输出是怎么实现的？',
+    modelKey: 'qwen3.8-flash',
+    updatedAt: new Date(Date.now() - 3600_000 * 25).toISOString(),
+    messages: [
+      { role: 'user', content: qa(1).question },
+      { role: 'assistant', content: qa(1).answer, reasoning: qa(1).reasoning },
+    ],
+  },
+  {
+    id: 'demo-arch-note',
+    title: '产品定位讨论',
+    modelKey: 'qwen3.8-flash',
+    updatedAt: new Date(Date.now() - 3600_000 * 26).toISOString(),
+    messages: [
+      { role: 'user', content: '帮我把今天关于产品定位的讨论总结成一份落档文档' },
+      {
+        role: 'assistant',
+        content:
+          '已整理为《产品定位讨论》：docu-mind 的定位是「会记事的 AI 聊天助手」——与多个大模型对话交流，聊出的内容和结论可一键总结落档，沉淀为 markdown 文档长期留存。待办：会话侧栏演示数据隔离方案、文档问答（RAG）方向后续再评估。（演示会话：内容为预置，可在文件管理页查看对应演示档案）',
+      },
+    ],
+  },
+]
 
 const findDemoQA = (question: string) => DEMO_QUESTIONS.find(item => item.question === question)
 

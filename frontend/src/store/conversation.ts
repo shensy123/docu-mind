@@ -5,6 +5,7 @@
 import type { BasicSession, ChatMessage, SessionItem } from '@/types/chat'
 import { useSessionList, useSession } from '@/composables/useChatSession'
 import { useAiModel } from '@/composables/useAiModel'
+import { demoActive } from '@/api/demoStream'
 
 const { getSessionList, setSessionList, destroySessionList } = useSessionList()
 const { getSession, setSession, destroySession } = useSession()
@@ -59,6 +60,14 @@ export const useConversationStore = defineStore('conversation', () => {
     currentModelKey.value = 'qwen3.8-flash'
     isTemporary.value = false // 2026-11-05 修复：临时标记无重置点，开新会话后残留 true 导致新会话被误标
   }
+
+  // DM 演示模式第三轮:probe 在组件挂载后异步翻转 demoActive——翻转瞬间用演示键重载列表
+  // (store 初始化早于 probe 完成时,初次读的是真实键;切换后视图立即换成演示会话,真实键零写入)
+  watch(demoActive, active => {
+    if (!active) return
+    sessionList.value = getSessionList()
+    if (currentSession.value.id) openEmptySession()
+  })
 
   const openSession = (id: string) => {
     const session = getSession(id)

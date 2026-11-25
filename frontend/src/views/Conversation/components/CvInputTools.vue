@@ -8,6 +8,7 @@ import { Plus, Microphone } from '@element-plus/icons-vue'
 import type { AiModelItem } from '@/types/chat/aiModel'
 import { CUSTOM_MODEL_PREFIX } from '@/composables/useAiModel'
 import type { ChatImageData } from '@/types/chat'
+import { DEMO_QUESTIONS, demoActive } from '@/api/demoStream'
 import CvUploadEntry from './CvUploadEntry.vue'
 import CvVoiceRecorder from './CvVoiceRecorder.vue'
 
@@ -21,7 +22,12 @@ const props = withDefaults(defineProps<Props>(), {
 })
 
 // F2:send 携带待发图片(压缩后 dataUrl);空文案+有图也允许发送(视觉模型纯图提问)
-const emit = defineEmits<{ send: [images: ChatImageData[]]; 'stop-streaming': [] }>()
+// DM 演示模式第三轮:加 ask(示例问题点击即发送,经 CvPanel 走正常发送链路)
+const emit = defineEmits<{
+  send: [images: ChatImageData[]]
+  'stop-streaming': []
+  ask: [question: string]
+}>()
 
 const inputText = defineModel<string>('inputText', { default: '' })
 const modelKey = defineModel<string>('modelKey', { default: '' })
@@ -78,10 +84,20 @@ const recording = ref(false)
 const pendingImages = ref<ChatImageData[]>([])
 
 const onUpload = () => {
+  // DM 演示模式(2026-11-25 拍板):线上演示占位提示待开发,不上传真图
+  if (demoActive.value) {
+    ElMessage.info('图片上传功能待开发，敬请期待')
+    return
+  }
   uploadOpen.value = !uploadOpen.value
 }
 const onVoice = () => {
   if (props.isStreaming) return
+  // DM 演示模式(2026-11-25 拍板):线上演示占位提示待开发,不开麦
+  if (demoActive.value) {
+    ElMessage.info('语音输入功能待开发，敬请期待')
+    return
+  }
   recording.value = true
 }
 // F1 转写结果回填输入框(不自动发送——错字可改,主权留用户)
@@ -122,6 +138,19 @@ const capabilityTags = (item?: AiModelItem) => {
 
 <template>
   <footer class="cv-input-tools">
+    <!-- DM 演示模式:示例问题行(仅演示模式渲染)——靠左排列,右侧留白避开悬在消息区底部中央的「回到底部」箭头 -->
+    <div v-if="demoActive" class="cv-input-tools__demo-questions">
+      <el-button
+        v-for="item in DEMO_QUESTIONS"
+        :key="item.question"
+        size="small"
+        round
+        plain
+        @click="emit('ask', item.question)"
+      >
+        {{ item.question }}
+      </el-button>
+    </div>
     <!-- v-if(非 main 版占位期的 v-show):挂载=开始会话(语音开麦/上传选图),关闭=销毁停麦——
          v-show 会让 CvVoiceRecorder 在页面加载时就 onMounted 请求麦克风权限(夜循环自测发现的设计缺陷) -->
     <cv-upload-entry
@@ -197,6 +226,16 @@ const capabilityTags = (item?: AiModelItem) => {
 
   &__extend {
     margin-bottom: 12px;
+  }
+
+  // 演示模式示例问题行:置于输入行上方,靠左留白(避让悬在消息区底部中央的回底箭头)
+  &__demo-questions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding-right: 120px; // 中央留白:回底箭头悬于消息区底部正中央,避免重叠
   }
 
   &__row {
