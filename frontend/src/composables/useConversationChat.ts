@@ -1,9 +1,10 @@
 // 现役聊天编排层:发送/停止/重试/流式状态管理(自 ChatPanel 抽出),会话读写走 store/conversation.ts。
-// 溯源:任务 02(注释体系存量收敛一期,头注四要素核对补齐)
+// 溯源:任务 02(注释体系存量收敛一期,头注四要素核对补齐);演示模式任务(2026-11-25)加 demoActive 本地模拟分支
 // 拍板:流式中途切会话为合法操作——旧请求跑完,回复由 activeSessionId 守卫丢弃(不中断新会话)
 // 约束:abortController 生命周期封闭于本层,onScopeDispose 自动中止在途请求;组件只消费返回的 api
 import type { ChatMessage, SessionItem } from '@/types/chat'
 import { chatQwenStream } from '@/api/chat'
+import { demoActive, runDemoStream } from '@/api/demoStream'
 import { resolveModelRouting } from '@/composables/useAiModel'
 import { useConversationStore } from '@/store/conversation'
 import { useProviderStore } from '@/store/provider'
@@ -80,15 +81,21 @@ export function useConversationChat(store: ReturnType<typeof useConversationStor
     }
 
     abortController = new AbortController()
-    // 复合 key 解析:访客模型→真实模型 id + 透传三元组;内置模型原样(请求形态与改造前一致)
-    const routing = resolveModelRouting(store.currentModelKey, providerStore.providers)
-    await chatQwenStream(
-      requestMessages,
-      callbacks,
-      routing.modelKey,
-      abortController.signal,
-      routing.passthrough
-    )
+    // 演示模式已激活时跳过网络请求,直接本地模拟流(避免每次发送都先撞一次 404);
+    // 首次激活由 chatQwenStream 内的 404/网络错误检测完成,本地后端正常时本分支不触发
+    if (demoActive.value) {
+      await runDemoStream(requestMessages, callbacks, abortController.signal)
+    } else {
+      // 复合 key 解析:访客模型→真实模型 id + 透传三元组;内置模型原样(请求形态与改造前一致)
+      const routing = resolveModelRouting(store.currentModelKey, providerStore.providers)
+      await chatQwenStream(
+        requestMessages,
+        callbacks,
+        routing.modelKey,
+        abortController.signal,
+        routing.passthrough
+      )
+    }
     replayMessage.time = new Date()
     return replayMessage
   }

@@ -4,6 +4,7 @@ import { Plus, Clock } from '@element-plus/icons-vue'
 import BasicLayout from '@/components/common/BasicLayout.vue'
 import CvMessages from './CvMessages.vue'
 import CvInputTools from './CvInputTools.vue'
+import CvDemoPanel from './CvDemoPanel.vue'
 import { useConversationStore } from '@/store/conversation'
 import { useAiModel } from '@/composables/useAiModel'
 import { useConversationChat } from '@/composables/useConversationChat'
@@ -36,6 +37,12 @@ const modelKey = computed({
 const deleteChatMessage = (idx: number) => store.deleteMessage(idx)
 const onTemporaryChat = () => store.onTemporarySession()
 const newSession = () => store.openEmptySession()
+// 演示模式示例问题:走正常发送链路(inputText→sendMessage),流式渲染与中断复用现有逻辑
+const askDemoQuestion = (question: string) => {
+  if (isStreaming.value) return
+  inputText.value = question
+  sendMessage()
+}
 </script>
 
 <template>
@@ -61,6 +68,7 @@ const newSession = () => store.openEmptySession()
       @retry="retryMessage"
       @delete-message="deleteChatMessage"
     />
+    <cv-demo-panel @ask="askDemoQuestion" />
     <cv-input-tools
       v-model:input-text="inputText"
       v-model:model-key="modelKey"
