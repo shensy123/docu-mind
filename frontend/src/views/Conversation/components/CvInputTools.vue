@@ -4,7 +4,7 @@
 <!-- 5a-3(批5a):U3 二级分组的实现形态由 el-option-group 改 el-cascader(hover 级联/可搜索/仅叶子可选);F3 徽章与 desc 移入节点插槽 -->
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { Plus, Microphone } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Microphone, Plus } from '@element-plus/icons-vue'
 import type { AiModelItem } from '@/types/chat/aiModel'
 import { CUSTOM_MODEL_PREFIX } from '@/composables/useAiModel'
 import type { ChatImageData } from '@/types/chat'
@@ -18,21 +18,27 @@ interface Props {
   modelList?: AiModelItem[]
   // 七之二:建议问题(已由父级滤除当前会话问过的);仅演示模式渲染,经 CvSuggestQuestions 胶囊层呈现
   suggestQuestions?: string[]
+  // 第三轮小修第5条:控制行两枚小胶囊的状态都在父级——展开态(CvPanel 持有)与回底可见性(CvMessages 上报)
+  expanded?: boolean
+  showBack?: boolean
 }
 const props = withDefaults(defineProps<Props>(), {
   isStreaming: false,
   modelList: () => [],
   suggestQuestions: () => [],
+  expanded: true,
+  showBack: false,
 })
 
 // F2:send 携带待发图片(压缩后 dataUrl);空文案+有图也允许发送(视觉模型纯图提问)
-// DM 演示模式第三轮:加 ask(示例问题点击即发送,经 CvPanel 走正常发送链路)
-// 七之二:expanded-change 转发——父级(CvPanel)依此决定聊天区是否留防遮挡位
+// DM 演示模式第三轮:ask(示例问题点击即发送,经 CvPanel 走正常发送链路)
+// 第三轮小修第5条:back/toggle-expand 上抛——回底动作与收展状态的处理都在 CvPanel
 const emit = defineEmits<{
   send: [images: ChatImageData[]]
   'stop-streaming': []
   ask: [question: string]
-  'expanded-change': [expanded: boolean]
+  back: []
+  'toggle-expand': []
 }>()
 
 const inputText = defineModel<string>('inputText', { default: '' })
@@ -150,17 +156,41 @@ const capabilityTags = (item?: AiModelItem) => {
 
 <template>
   <footer class="cv-input-tools">
-    <!-- 七之二(2026-11-26):示例问题由输入行上方改为「建议问题」胶囊层——独立组件 CvSuggestQuestions,
-         以本输入区为定位基准浮在上沿右下角;仅演示模式渲染(沿用 demoActive 判断);
-         流式输出中置灰沿用原口径;select 转发 ask 走原发送链路 -->
-    <cv-suggest-questions
-      v-if="demoActive"
-      class="cv-input-tools__suggest"
-      :questions="props.suggestQuestions"
-      :disabled="isStreaming"
-      @select="question => emit('ask', question)"
-      @expanded-change="expanded => emit('expanded-change', expanded)"
-    />
+    <!-- 第三轮小修第4/5条:浮层容器浮在本区上沿右下角——控制行(回到底部+收起/展开)在上、问题胶囊列在下,
+         同列右对齐;整层接收指针事件(空隙与窄胶囊旁空白计入悬停淡化范围,不再穿透聊天区,清单已接受此代价);
+         两个小胶囊都没有时整层不渲染不占位。状态都在 CvPanel:expanded 受控传入,back/toggle-expand 上抛 -->
+    <div v-if="props.showBack || props.suggestQuestions.length" class="cv-input-tools__float">
+      <div class="cv-input-tools__controls">
+        <!-- 回到底部:只留向下箭头不带文字(第5条);仅离底时显示;触屏可点区≥44×44(样式) -->
+        <button
+          v-if="props.showBack"
+          class="cv-input-tools__pill cv-input-tools__back"
+          aria-label="回到底部"
+          @click="emit('back')"
+        >
+          <el-icon><ArrowDown /></el-icon>
+        </button>
+        <!-- 收起/展开:仅有问题可显示时出现;展开态箭头向下/收起态箭头向上(沿用原小胶囊口径) -->
+        <button
+          v-if="props.suggestQuestions.length"
+          class="cv-input-tools__pill"
+          @click="emit('toggle-expand')"
+        >
+          {{ props.expanded ? '收起' : '展开' }}
+          <el-icon>
+            <ArrowDown v-if="props.expanded" />
+            <ArrowUp v-else />
+          </el-icon>
+        </button>
+      </div>
+      <cv-suggest-questions
+        v-if="demoActive"
+        :questions="props.suggestQuestions"
+        :disabled="isStreaming"
+        :expanded="props.expanded"
+        @select="question => emit('ask', question)"
+      />
+    </div>
     <!-- v-if(非 main 版占位期的 v-show):挂载=开始会话(语音开麦/上传选图),关闭=销毁停麦——
          v-show 会让 CvVoiceRecorder 在页面加载时就 onMounted 请求麦克风权限(夜循环自测发现的设计缺陷) -->
     <cv-upload-entry
@@ -233,9 +263,75 @@ const capabilityTags = (item?: AiModelItem) => {
 
 <style scoped lang="scss">
 .cv-input-tools {
-  position: relative; // 七之二:CvSuggestQuestions 胶囊层的定位基准(浮在本区上沿右下角)
+  position: relative; // 浮层容器(控制行+建议问题胶囊列)的定位基准(浮在本区上沿右下角)
   padding: 12px 16px;
   border-top: 1px solid var(--el-border-color-lighter);
+
+  // 第三轮小修第4/5条:浮层容器——只包住胶囊列宽度并靠右(width:fit-content),整层接收指针事件
+  // (旧实现 pointer-events:none 只有压在胶囊上才算移入,空隙仍是 62%;现在空隙计入悬停,
+  // 代价=列范围内不再点穿聊天区,清单已接受);有鼠标未移入约 62% 不抢视线,移入整层 100%;触屏不淡化
+  &__float {
+    position: absolute;
+    right: 16px;
+    bottom: calc(100% + 4px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-end;
+    width: fit-content;
+    margin-left: auto;
+    opacity: 0.62;
+
+    &:hover {
+      opacity: 1;
+    }
+
+    @media (hover: none) {
+      opacity: 1;
+    }
+  }
+
+  // 控制行:「回到底部」在左、「收起/展开」在右,同一行右对齐(第5条)
+  &__controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  // 控制行小胶囊:样子沿用原收展小胶囊(白底/次要字/1px 边/全圆角/24px 高)
+  &__pill {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    height: 24px;
+    padding: 0 10px;
+    font: inherit; // 第3条:原生按钮不吃浏览器默认字体(Arial),显式继承页面字体(字号另行保留)
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+    cursor: pointer;
+    background: var(--el-bg-color);
+    border: 1px solid var(--el-border-color);
+    border-radius: 999px;
+
+    &:hover {
+      color: var(--el-color-primary);
+      border-color: var(--el-color-primary);
+    }
+  }
+
+  // 回到底部:只留向下箭头的圆形小胶囊
+  &__back {
+    justify-content: center;
+    width: 24px;
+    padding: 0;
+
+    // 触屏可点区≥44×44(第5条,同标题图标 A2 口径);电脑端鼠标精准保持 24px 不占空间
+    @media (hover: none) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
 
   &__extend {
     margin-bottom: 12px;

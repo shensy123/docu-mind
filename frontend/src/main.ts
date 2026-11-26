@@ -4,6 +4,7 @@
 
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
+import { messageConfig } from 'element-plus'
 import { focus } from './directives/focus'
 
 import App from './App.vue'
@@ -13,6 +14,11 @@ import ThemeManager from './theme/index.ts'
 import { THEME_STORAGE_KEY } from '@/store/setTheme'
 
 import VueVirtualScroller from 'vue-virtual-scroller'
+
+// 第三轮小修第9条:顶部提示信息(ElMessage)统一改到标题栏下方——默认贴页面最上沿会盖住标题栏,
+// 标题栏高 65px,全局偏移取 72px 留呼吸;messageConfig 是 element-plus 的全局默认配置,
+// 只覆盖未显式传 offset 的调用,所有页面/电脑端手机端一致,多条提示照常依次向下堆叠
+messageConfig.offset = 72
 
 if (import.meta.env.DEV) {
   import('../mock/chat.ts')

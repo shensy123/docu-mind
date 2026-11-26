@@ -92,16 +92,36 @@ const askedSet = computed(() => {
 const suggestQuestions = computed(() =>
   DEMO_QUESTIONS.map(item => item.question).filter(question => !askedSet.value.has(question))
 )
-// 胶囊层展开/收起(组件上报,含窄屏默认收起的初值):防遮挡判定依赖
-const suggestExpanded = ref(true)
-const onSuggestExpanded = (expanded: boolean) => {
-  suggestExpanded.value = expanded
+// 胶囊列展开/收起(第三轮小修第5条状态提升):收展小胶囊挪到 CvInputTools 浮层控制行、
+// 与「回到底部」同排,状态收拢到本组件统一持有;初值沿用原口径——窄屏(≤768)默认收起、宽屏默认展开,
+// 只在初始化时按断点定,之后完全尊重手动切换
+const NARROW_QUERY = '(max-width: 768px)'
+const suggestExpanded = ref(
+  typeof window !== 'undefined' && window.matchMedia
+    ? !window.matchMedia(NARROW_QUERY).matches
+    : true
+)
+// 回底按钮可见性:CvMessages 上报「用户上滚了」,控制行经 showBack 传入(第5条)
+const messagesScrolledUp = ref(false)
+const messagesRef = useTemplateRef<{ backToBottom: () => void; stickToBottom: () => void }>(
+  'messagesRef'
+)
+const onBackToBottom = () => {
+  messagesRef.value?.backToBottom()
 }
-// 防遮挡(七之二):聊天区有消息且胶囊层收起时,消息区底部留约 48px——收起态只剩小胶囊,
-// 不给最后一条消息留位会被盖住;展开态临时盖在消息上不留位;层不存在(问题问完)也不留
+// 防遮挡(七之二,第三轮小修第7条改位):聊天区有消息且胶囊层收起时,留 48px 防收起态小胶囊行
+// 盖住最后一条消息——留位已从滚动容器外挪进滚动内容(最后一条消息下方);展开态临时盖在消息上不留位;
+// 层不存在(问题问完)也不留
 const needReserve = computed(
   () => messages.value.length > 0 && !suggestExpanded.value && suggestQuestions.value.length > 0
 )
+// 第7条配套:贴底状态下收起,留位入内容后要再贴一次底——否则视口停在原处,最后一条消息
+// 仍贴着输入区上沿、照旧被小胶囊行压住;等布局更新完(下一帧)再即时贴底,上滚浏览时不插手
+watch(needReserve, async (reserved, before) => {
+  if (!reserved || before || messagesScrolledUp.value) return
+  await nextTick()
+  requestAnimationFrame(() => messagesRef.value?.stickToBottom())
+})
 
 // 演示模式(2026-11-25 改版):进页探测后端,不在线则弹一次介绍;此后常驻形态=标题旁「演示模式」
 // 标签(点击回看介绍)。介绍弹窗同一浏览器只弹一次(验收修改第7条)——刷新/切页不再打扰,
@@ -211,17 +231,19 @@ const onReprobe = async () => {
         </el-tooltip>
       </div>
     </header>
-    <!-- 七之二:needReserve=胶囊层收起+有消息时,消息区底部留 48px 防最后一条被小胶囊盖住 -->
+    <!-- 第7条:needReserve=胶囊层收起+有消息时,滚动内容尾部(最后一条消息下方)留 48px 防小胶囊行遮挡 -->
     <cv-messages
+      ref="messagesRef"
       class="cv-panel__messages"
-      :class="{ 'cv-panel__messages--reserve': needReserve }"
       :messages="messages"
       :is-streaming="isStreaming"
       :stream-text="streamText"
       :stream-reasoning="streamReasoning"
       :error-msg="errorMsg"
+      :bottom-reserve="needReserve"
       @retry="retryMessage"
       @delete-message="deleteChatMessage"
+      @scrolled-up-change="messagesScrolledUp = $event"
     />
     <cv-input-tools
       v-model:input-text="inputText"
@@ -229,10 +251,13 @@ const onReprobe = async () => {
       :is-streaming="isStreaming"
       :model-list="modelList"
       :suggest-questions="suggestQuestions"
+      :expanded="suggestExpanded"
+      :show-back="messagesScrolledUp"
       @send="sendMessage"
       @stop-streaming="stopStreaming"
       @ask="askDemoQuestion"
-      @expanded-change="onSuggestExpanded"
+      @back="onBackToBottom"
+      @toggle-expand="suggestExpanded = !suggestExpanded"
     />
     <!-- F4 总结落档(夜循环试点①):入口图标在标题行 -->
     <archive-dialog
@@ -242,7 +267,7 @@ const onReprobe = async () => {
       :model-label="currentModel"
       :provider-label="currentProvider"
     />
-    <!-- 演示模式:介绍弹窗(同一浏览器首次进站自动弹一次,标签点击回看);示例问题在输入框上方(CvInputTools) -->
+    <!-- 演示模式:介绍弹窗(同一浏览器首次进站自动弹一次,标签点击回看);示例问题胶囊在输入区上方右侧(CvInputTools) -->
     <cv-demo-dialog v-model="demoIntroVisible" />
   </basic-layout>
 </template>
@@ -272,11 +297,6 @@ const onReprobe = async () => {
   &__actions {
     display: flex;
     gap: 12px;
-  }
-
-  // 七之二防遮挡(仅胶囊层收起且有消息时挂上):消息区底部留 48px,收起态小胶囊不盖最后一条消息
-  &__messages--reserve {
-    padding-bottom: 48px;
   }
 
   &__action {
