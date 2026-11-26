@@ -267,7 +267,15 @@ onScopeDispose(() => {
 </script>
 
 <template>
-  <el-dialog v-model="visible" title="总结落档" width="640px" destroy-on-close>
+  <!-- 移动端做全 C(2026-11-26):宽度 min() 自适应——宽屏 640px 不变,窄屏两侧留 16px 边距; -->
+  <!-- 类名 archive-dialog 供非 scoped 窄屏限高规则定位(.el-dialog 不带父 scope id,scoped :deep 够不着) -->
+  <el-dialog
+    v-model="visible"
+    title="总结落档"
+    width="min(640px, calc(100vw - 32px))"
+    class="archive-dialog"
+    destroy-on-close
+  >
     <!-- 5b-2 模式切换:智能总结(原) / 结构化落档 -->
     <el-radio-group v-model="mode" size="small" class="archive-dialog__mode">
       <el-radio-button value="smart">智能总结</el-radio-button>
@@ -474,6 +482,37 @@ onScopeDispose(() => {
     margin-right: 12px;
     font-size: 12px;
     color: var(--el-color-success);
+  }
+}
+</style>
+
+<!-- 窄屏限高(移动端做全 C,2026-11-26,仅窄屏):640px 全开时正文 12 行超出视口,footer 按钮会被顶出屏外——
+限高 88vh + 正文滚动 + footer 换行,「落档/AI 生成总结」始终可见可点。非 scoped:类名限定
+.el-dialog.archive-dialog(仅本组件 dialog 持有),不影响其它弹窗;电脑端无此规则零变化 -->
+<style lang="scss">
+@media (width <= 768px) {
+  .el-dialog.archive-dialog {
+    display: flex;
+    flex-direction: column;
+    max-height: 88vh;
+    margin-bottom: 6vh;
+
+    .el-dialog__body {
+      flex: 1;
+      overflow-y: auto;
+    }
+
+    .el-dialog__footer {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      row-gap: 8px;
+    }
+
+    .archive-dialog__saved {
+      flex-basis: 100%;
+      margin-right: 0;
+    }
   }
 }
 </style>

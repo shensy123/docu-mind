@@ -10,6 +10,7 @@ import { demoActive, probeBackend, reprobeBackend } from '@/api/demoStream'
 import { useConversationStore } from '@/store/conversation'
 import { useAiModel } from '@/composables/useAiModel'
 import { useConversationChat } from '@/composables/useConversationChat'
+import { useHoverNone } from '@/composables/useHoverNone'
 
 // 复测⑤(批5a):侧栏收展——按钮在本组件标题行最左,CvSidebar 依 sidebarCollapsed 完全收起
 interface Props {
@@ -21,6 +22,9 @@ const emit = defineEmits<{ 'toggle-sidebar': [] }>()
 const store = useConversationStore()
 const { modelList } = useAiModel()
 const router = useRouter()
+// 移动端做全 A1(2026-11-26):触屏(无悬停能力)下关闭顶栏悬停提示气泡——触屏没有「移开」动作,
+// 气泡弹出后盖在抽屉/内容上不消失。文字说明不丢:同步挪到图标 aria-label 供读屏
+const isTouchOnly = useHoverNone()
 
 // F4 总结落档(夜循环试点①):入口在标题行;模型展示名用于落档 frontmatter
 // (computed 中转 store ref,同下方 messages/title 惯例)
@@ -118,8 +122,16 @@ const onReprobe = async () => {
   <basic-layout direction="vertical" class="cv-panel">
     <header class="cv-panel__header">
       <!-- 复测⑤:侧栏收展按钮(标题最左,二态图标);展开=Fold 收起 / 收起=Expand 展开 -->
-      <el-tooltip :content="props.sidebarCollapsed ? '展开会话列表' : '收起会话列表'">
-        <el-icon class="cv-panel__action" @click="emit('toggle-sidebar')">
+      <!-- A1:触屏下禁用悬停气泡(isTouchOnly),说明文字挪 aria-label;A2:触屏下点击区放大到 44×44(样式) -->
+      <el-tooltip
+        :content="props.sidebarCollapsed ? '展开会话列表' : '收起会话列表'"
+        :disabled="isTouchOnly"
+      >
+        <el-icon
+          class="cv-panel__action"
+          :aria-label="props.sidebarCollapsed ? '展开会话列表' : '收起会话列表'"
+          @click="emit('toggle-sidebar')"
+        >
           <Fold v-if="!props.sidebarCollapsed" />
           <Expand v-else />
         </el-icon>
@@ -147,26 +159,31 @@ const onReprobe = async () => {
         {{ reprobing ? '检测中…' : '重新检测后端' }}
       </el-tag>
       <div class="cv-panel__actions">
-        <el-tooltip content="总结落档">
+        <el-tooltip content="总结落档" :disabled="isTouchOnly">
           <el-icon
             class="cv-panel__action"
             :class="{ 'is-disabled': !messages.length }"
+            aria-label="总结落档"
             @click="messages.length && (archiveVisible = true)"
           >
             <Download />
           </el-icon>
         </el-tooltip>
-        <el-tooltip content="文件管理">
-          <el-icon class="cv-panel__action" @click="router.push('/files')"
+        <el-tooltip content="文件管理" :disabled="isTouchOnly">
+          <el-icon class="cv-panel__action" aria-label="文件管理" @click="router.push('/files')"
             ><FolderOpened
           /></el-icon>
         </el-tooltip>
         <!-- 临时对话:演示态隐藏(验收修改第8条,isTemporary 只写不读入口无意义);真实场景保留 -->
-        <el-tooltip v-if="!demoActive" content="临时对话">
-          <el-icon class="cv-panel__action" @click="onTemporaryChat"><Clock /></el-icon>
+        <el-tooltip v-if="!demoActive" content="临时对话" :disabled="isTouchOnly">
+          <el-icon class="cv-panel__action" aria-label="临时对话" @click="onTemporaryChat"
+            ><Clock
+          /></el-icon>
         </el-tooltip>
-        <el-tooltip content="开启新对话">
-          <el-icon class="cv-panel__action" @click="newSession"><ChatDotRound /></el-icon>
+        <el-tooltip content="开启新对话" :disabled="isTouchOnly">
+          <el-icon class="cv-panel__action" aria-label="开启新对话" @click="newSession"
+            ><ChatDotRound
+          /></el-icon>
         </el-tooltip>
       </div>
     </header>
@@ -259,6 +276,17 @@ const onReprobe = async () => {
 
     &__actions {
       gap: 8px;
+    }
+  }
+
+  // 触屏点击区(移动端做全 A2,2026-11-26,仅触屏):图标可点区域放大到 ≥44×44(iOS HIG 触达标准),
+  // 图标本身仍 18px 不变;电脑端鼠标精准,保持原尺寸不占空间
+  @media (hover: none) {
+    &__action {
+      min-width: 44px;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
     }
   }
 }

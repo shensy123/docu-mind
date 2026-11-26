@@ -11,6 +11,9 @@ import CvSessionDetail from './CvSessionDetail.vue'
 
 const store = useConversationStore()
 
+// 移动端做全 A3(2026-11-26):点选会话后通知外层——窄屏抽屉形态由 CvIndex 收起抽屉;宽屏侧栏消费方忽略即可
+const emit = defineEmits<{ 'session-open': [] }>()
+
 // ---- ④ 搜索:仅按标题模糊匹配(大小写不敏感);消息全文搜索明确不做 ----
 const searchQuery = ref('')
 const filteredList = computed(() => {
@@ -124,7 +127,11 @@ const formatItemTime = (time?: Date) => {
 }
 
 // ---- ⑤ 三点菜单:重命名/置顶切换/查看详情/删除(删除仍走确认框) ----
-const openSession = (id: string) => store.openSession(id)
+// A3:点选(含重复点当前会话)都上报——抽屉形态下用户点会话的意图就是回去看内容
+const openSession = (id: string) => {
+  store.openSession(id)
+  emit('session-open')
+}
 
 const editSessionName = (session: BasicSession) => {
   ElMessageBox.prompt('请输入会话名称', '编辑会话', { inputValue: session.title })
@@ -370,6 +377,21 @@ const onDetailRename = (session: BasicSession) => {
     &:hover {
       color: var(--el-color-primary);
     }
+  }
+}
+
+// 触屏豁免(移动端做全 A5,2026-11-26,仅触屏):三点菜单常显——iOS 对「悬停引起内容变化」的
+// 目标会把第一次点按当作悬停消耗掉(点会话项第一下没反应的推测成因);触屏无悬停动作,
+// 依赖悬停显隐的控件一律豁免。touch-action: manipulation 关双击缩放手势,点按立即派发 click
+// (cursor: pointer 两态早已存在于 .cv-menu__item,无需补)
+@media (hover: none) {
+  .cv-menu__item {
+    touch-action: manipulation;
+  }
+
+  .cv-menu__item-ops {
+    opacity: 1;
+    transition: none;
   }
 }
 </style>

@@ -7,6 +7,7 @@ import { ElMessageBox } from 'element-plus' // ElMessageBox 不在 auto-import �
 import 'element-plus/es/components/message-box/style/css' // 显式引入绕过 unplugin 解析,须手动补按需样式,否则弹窗 overlay 定位 CSS 缺失、弹窗渲染在页面底部
 import MarkdownIt from 'markdown-it'
 import { demoActive } from '@/api/demoStream'
+import { useHoverNone } from '@/composables/useHoverNone'
 import {
   createArchiveDir,
   deleteArchiveEntry,
@@ -20,6 +21,8 @@ import {
 
 // 顶层整页路由 /files(照 /ai-provider 惯例);只管理 bff ARCHIVE_DIR 白名单内 .md 文件(方案 §三 F5)
 const router = useRouter()
+// 移动端做全 A1(2026-11-26):触屏(无悬停能力)下关闭「刷新目录」悬停气泡,说明挪 aria-label
+const isTouchOnly = useHoverNone()
 
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true })
 
@@ -260,10 +263,11 @@ onMounted(async () => {
       </el-tag>
       <span class="file-manager__spacer" />
       <el-button size="small" :icon="FolderAdd" @click="createDir('')">新建文件夹</el-button>
-      <el-tooltip content="刷新目录">
+      <el-tooltip content="刷新目录" :disabled="isTouchOnly">
         <el-icon
           class="file-manager__refresh"
           :class="{ 'is-loading': loadingTree }"
+          aria-label="刷新目录"
           @click="loadTree"
         >
           <Refresh />
@@ -320,7 +324,10 @@ onMounted(async () => {
       </aside>
 
       <section class="file-manager__content">
-        <div v-if="!currentNode" class="file-manager__placeholder">左侧选择文件查看</div>
+        <div v-if="!currentNode" class="file-manager__placeholder">
+          选择文件查看
+          <!-- 窄屏(B)后树在上方,占位文案去掉方位词(2026-11-26),两态通用 -->
+        </div>
         <template v-else>
           <div class="file-manager__toolbar">
             <span class="file-manager__filename">{{ currentNode.path }}</span>
@@ -367,8 +374,8 @@ onMounted(async () => {
       </section>
     </main>
 
-    <!-- 移动对话框:仅列文件夹,自身与后代禁选 -->
-    <el-dialog v-model="moveVisible" title="移动到…" width="420px" append-to-body>
+    <!-- 移动对话框:仅列文件夹,自身与后代禁选;宽度 min() 自适应——宽屏 420px 不变,窄屏不超 92vw(B) -->
+    <el-dialog v-model="moveVisible" title="移动到…" width="min(420px, 92vw)" append-to-body>
       <el-tree-select
         v-model="moveTargetPath"
         :data="dirOptions"
@@ -601,6 +608,69 @@ onMounted(async () => {
 
   &__move-select {
     width: 100%;
+  }
+
+  // 窄屏上下排列(移动端做全 B,2026-11-26,仅窄屏):头部两行、树在上限高滚动、内容区占满余高。
+  // 电脑端左右结构不变(规则全部收在本查询内)
+  @media (width <= 768px) {
+    &__header {
+      flex-wrap: wrap;
+      row-gap: 2px;
+      padding: 10px 12px;
+    }
+
+    // 标题不换行:窄行内省略,不竖排不截断
+    &__title {
+      min-width: 0;
+      overflow: hidden;
+      font-size: 17px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    // 换行锚点:占满一行,把「新建文件夹/刷新」推到标题行下方单独一行
+    &__spacer {
+      flex-basis: 100%;
+    }
+
+    &__body {
+      flex-direction: column;
+    }
+
+    // 树在上:限高约四成屏高,内部滚动(overflow 原已存在);分隔线随方向改底边
+    &__tree {
+      width: 100%;
+      max-height: 38vh;
+      padding: 8px 12px;
+      border-right: none;
+      border-bottom: 1px solid var(--el-border-color-lighter);
+    }
+
+    &__content {
+      min-height: 0;
+    }
+
+    // 工具栏:文件名过长省略(替换宽屏的 break-all 逐字换行),操作按钮 flex-shrink:0 不被挤出
+    &__filename {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    &__viewer {
+      padding: 12px 16px;
+    }
+  }
+
+  // 触屏豁免(A5 同思路延伸,2026-11-26,仅触屏):树节点三点菜单常显——触屏无悬停动作,
+  // 依赖 hover 显隐既点不到,iOS 还会把首次点按当悬停消耗(与会话列表同款问题同款处理)
+  @media (hover: none) {
+    .file-manager__node-ops {
+      opacity: 1;
+      transition: none;
+    }
   }
 }
 

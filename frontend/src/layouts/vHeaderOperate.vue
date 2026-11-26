@@ -13,8 +13,8 @@
         placeholder="搜索记录"
         style="width: 240px"
       />
-      <el-tooltip effect="dark" content="AI助手" placement="bottom">
-        <el-icon class="icon-btn" @click="$router.push('/session')">
+      <el-tooltip effect="dark" content="AI助手" placement="bottom" :disabled="isTouchOnly">
+        <el-icon class="icon-btn" aria-label="AI助手" @click="$router.push('/session')">
           <ChatLineRound />
         </el-icon>
       </el-tooltip>
@@ -28,7 +28,10 @@
 
 <script setup lang="ts">
 import { ChatLineRound, Bell, Search, Setting } from '@element-plus/icons-vue'
+import { useHoverNone } from '@/composables/useHoverNone'
 const searchKeyword = ref('')
+// 移动端做全 A1(2026-11-26):触屏(无悬停能力)下关闭「AI助手」悬停气泡,说明挪 aria-label
+const isTouchOnly = useHoverNone()
 </script>
 
 <style lang="scss" scoped>

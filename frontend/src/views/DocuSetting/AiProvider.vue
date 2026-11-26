@@ -487,5 +487,22 @@ const probeModels = async () => {
     display: flex;
     gap: 8px;
   }
+
+  // 窄屏头部(移动端做全 D,2026-11-26,仅窄屏):标题单行省略不竖排(竖排成因=flex 挤压+中文逐字换行,
+  // nowrap 治本);放不下的「语音通道设置」按钮自然换行,spacer 弹性把它推到第二行右对齐
+  @media (width <= 768px) {
+    &__header {
+      flex-wrap: wrap;
+      row-gap: 2px;
+    }
+
+    &__title {
+      min-width: 0;
+      overflow: hidden;
+      font-size: 17px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
 }
 </style>
