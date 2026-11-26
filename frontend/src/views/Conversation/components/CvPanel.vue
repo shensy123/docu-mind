@@ -6,7 +6,7 @@ import CvMessages from './CvMessages.vue'
 import CvInputTools from './CvInputTools.vue'
 import CvDemoDialog from './CvDemoDialog.vue'
 import ArchiveDialog from '@/nightlab/ArchiveDialog.vue'
-import { demoActive, probeBackend, reprobeBackend } from '@/api/demoStream'
+import { DEMO_QUESTIONS, demoActive, probeBackend, reprobeBackend } from '@/api/demoStream'
 import { useConversationStore } from '@/store/conversation'
 import { useAiModel } from '@/composables/useAiModel'
 import { useConversationChat } from '@/composables/useConversationChat'
@@ -78,6 +78,30 @@ const askDemoQuestion = (question: string) => {
   inputText.value = question
   sendMessage()
 }
+
+// 七之二(2026-11-26):建议问题胶囊层——当前会话问过的不再显示。判断依据=当前会话用户消息里
+// 有同样内容(trim 后精确匹配),不另存状态:发出后消息落库即消失,刷新后消息仍在仍不显示,
+// 换会话/开新会话全部重现;预置会话自带的问题同样被滤掉。将来的 AI 推荐追问沿用同一条规则
+const askedSet = computed(() => {
+  const set = new Set<string>()
+  for (const message of messages.value) {
+    if (message.role === 'user' && message.content) set.add(message.content.trim())
+  }
+  return set
+})
+const suggestQuestions = computed(() =>
+  DEMO_QUESTIONS.map(item => item.question).filter(question => !askedSet.value.has(question))
+)
+// 胶囊层展开/收起(组件上报,含窄屏默认收起的初值):防遮挡判定依赖
+const suggestExpanded = ref(true)
+const onSuggestExpanded = (expanded: boolean) => {
+  suggestExpanded.value = expanded
+}
+// 防遮挡(七之二):聊天区有消息且胶囊层收起时,消息区底部留约 48px——收起态只剩小胶囊,
+// 不给最后一条消息留位会被盖住;展开态临时盖在消息上不留位;层不存在(问题问完)也不留
+const needReserve = computed(
+  () => messages.value.length > 0 && !suggestExpanded.value && suggestQuestions.value.length > 0
+)
 
 // 演示模式(2026-11-25 改版):进页探测后端,不在线则弹一次介绍;此后常驻形态=标题旁「演示模式」
 // 标签(点击回看介绍)。介绍弹窗同一浏览器只弹一次(验收修改第7条)——刷新/切页不再打扰,
@@ -187,7 +211,10 @@ const onReprobe = async () => {
         </el-tooltip>
       </div>
     </header>
+    <!-- 七之二:needReserve=胶囊层收起+有消息时,消息区底部留 48px 防最后一条被小胶囊盖住 -->
     <cv-messages
+      class="cv-panel__messages"
+      :class="{ 'cv-panel__messages--reserve': needReserve }"
       :messages="messages"
       :is-streaming="isStreaming"
       :stream-text="streamText"
@@ -201,9 +228,11 @@ const onReprobe = async () => {
       v-model:model-key="modelKey"
       :is-streaming="isStreaming"
       :model-list="modelList"
+      :suggest-questions="suggestQuestions"
       @send="sendMessage"
       @stop-streaming="stopStreaming"
       @ask="askDemoQuestion"
+      @expanded-change="onSuggestExpanded"
     />
     <!-- F4 总结落档(夜循环试点①):入口图标在标题行 -->
     <archive-dialog
@@ -243,6 +272,11 @@ const onReprobe = async () => {
   &__actions {
     display: flex;
     gap: 12px;
+  }
+
+  // 七之二防遮挡(仅胶囊层收起且有消息时挂上):消息区底部留 48px,收起态小胶囊不盖最后一条消息
+  &__messages--reserve {
+    padding-bottom: 48px;
   }
 
   &__action {

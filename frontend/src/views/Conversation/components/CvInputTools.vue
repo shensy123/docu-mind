@@ -8,25 +8,31 @@ import { Plus, Microphone } from '@element-plus/icons-vue'
 import type { AiModelItem } from '@/types/chat/aiModel'
 import { CUSTOM_MODEL_PREFIX } from '@/composables/useAiModel'
 import type { ChatImageData } from '@/types/chat'
-import { DEMO_QUESTIONS, demoActive } from '@/api/demoStream'
+import { demoActive } from '@/api/demoStream'
 import CvUploadEntry from './CvUploadEntry.vue'
 import CvVoiceRecorder from './CvVoiceRecorder.vue'
+import CvSuggestQuestions from './CvSuggestQuestions.vue'
 
 interface Props {
   isStreaming?: boolean
   modelList?: AiModelItem[]
+  // 七之二:建议问题(已由父级滤除当前会话问过的);仅演示模式渲染,经 CvSuggestQuestions 胶囊层呈现
+  suggestQuestions?: string[]
 }
 const props = withDefaults(defineProps<Props>(), {
   isStreaming: false,
   modelList: () => [],
+  suggestQuestions: () => [],
 })
 
 // F2:send 携带待发图片(压缩后 dataUrl);空文案+有图也允许发送(视觉模型纯图提问)
 // DM 演示模式第三轮:加 ask(示例问题点击即发送,经 CvPanel 走正常发送链路)
+// 七之二:expanded-change 转发——父级(CvPanel)依此决定聊天区是否留防遮挡位
 const emit = defineEmits<{
   send: [images: ChatImageData[]]
   'stop-streaming': []
   ask: [question: string]
+  'expanded-change': [expanded: boolean]
 }>()
 
 const inputText = defineModel<string>('inputText', { default: '' })
@@ -144,21 +150,17 @@ const capabilityTags = (item?: AiModelItem) => {
 
 <template>
   <footer class="cv-input-tools">
-    <!-- DM 演示模式:示例问题行(仅演示模式渲染)——靠左排列,右侧留白避开悬在消息区底部中央的「回到底部」箭头;
-         流式输出中置灰(验收修改第18条):此前点击被静默忽略,现按钮态如实告知「等当前回复结束」 -->
-    <div v-if="demoActive" class="cv-input-tools__demo-questions">
-      <el-button
-        v-for="item in DEMO_QUESTIONS"
-        :key="item.question"
-        size="small"
-        round
-        plain
-        :disabled="isStreaming"
-        @click="emit('ask', item.question)"
-      >
-        {{ item.question }}
-      </el-button>
-    </div>
+    <!-- 七之二(2026-11-26):示例问题由输入行上方改为「建议问题」胶囊层——独立组件 CvSuggestQuestions,
+         以本输入区为定位基准浮在上沿右下角;仅演示模式渲染(沿用 demoActive 判断);
+         流式输出中置灰沿用原口径;select 转发 ask 走原发送链路 -->
+    <cv-suggest-questions
+      v-if="demoActive"
+      class="cv-input-tools__suggest"
+      :questions="props.suggestQuestions"
+      :disabled="isStreaming"
+      @select="question => emit('ask', question)"
+      @expanded-change="expanded => emit('expanded-change', expanded)"
+    />
     <!-- v-if(非 main 版占位期的 v-show):挂载=开始会话(语音开麦/上传选图),关闭=销毁停麦——
          v-show 会让 CvVoiceRecorder 在页面加载时就 onMounted 请求麦克风权限(夜循环自测发现的设计缺陷) -->
     <cv-upload-entry
@@ -231,21 +233,12 @@ const capabilityTags = (item?: AiModelItem) => {
 
 <style scoped lang="scss">
 .cv-input-tools {
+  position: relative; // 七之二:CvSuggestQuestions 胶囊层的定位基准(浮在本区上沿右下角)
   padding: 12px 16px;
   border-top: 1px solid var(--el-border-color-lighter);
 
   &__extend {
     margin-bottom: 12px;
-  }
-
-  // 演示模式示例问题行:置于输入行上方,靠左留白(避让悬在消息区底部中央的回底箭头)
-  &__demo-questions {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: 8px;
-    margin-bottom: 8px;
-    padding-right: 120px; // 中央留白:回底箭头悬于消息区底部正中央,避免重叠
   }
 
   &__row {
@@ -279,17 +272,9 @@ const capabilityTags = (item?: AiModelItem) => {
     width: 180px; // 5a-3:级联后显示叶子短名+徽章,较原 select 稍宽
   }
 
-  // 手机窄屏(验收修改第4条,两态生效):示例问题行改横向滑动(不再叠到会话栏/换行堆高);
-  // 输入行换行排列(390px 宽时级联与发送按钮折到第二行,输入框不再被挤没)
+  // 手机窄屏(验收修改第4条,两态生效):输入行换行排列(390px 宽时级联与发送按钮折到第二行,输入框不再被挤没)
   @media (width <= 768px) {
     padding: 8px 10px;
-
-    &__demo-questions {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      padding-right: 40px; // 窄屏适度避让回底箭头(横滑优先保按钮可达)
-      -webkit-overflow-scrolling: touch;
-    }
 
     &__row {
       flex-wrap: wrap;
