@@ -166,14 +166,15 @@ export function useConversationChat(store: ReturnType<typeof useConversationStor
     const replayMessage = await requestReply()
 
     // 中途激活(验收修改第17条):watch 已把会话清空、回复无处落——在演示键重建会话补全这次问答,
-    // 界面不再跳回欢迎页丢消息;激活前旧会话里的那条用户消息保留(如实记录,不回删真实数据)
+    // 界面不再跳回欢迎页丢消息;激活前旧会话里的那条用户消息保留(如实记录,不回删真实数据)。
+    // 空回复不落(复验补修E5③):中途激活后立刻点停止会产出一条助手空消息,与 commitReply 判空对齐
     if (!wasDemo && demoActive.value) {
       const newSessionData: SessionItem = {
         id: genarateSessionId(),
         title: buildTitle(sendText),
         modelKey: DEMO_MODEL_KEY,
         updatedTime: new Date(),
-        messages: [userMsg, replayMessage],
+        messages: replayMessage.content ? [userMsg, replayMessage] : [userMsg],
       }
       store.createSession(newSessionData)
       return
@@ -197,8 +198,26 @@ export function useConversationChat(store: ReturnType<typeof useConversationStor
   }
 
   const retryMessage = async (idx: number) => {
+    // 发送前演示标记快照(复验补修E5②:重试路径补验收修改第17条的处理——原实现只盖 sendMessage,
+    // 重试时中途切进演示,回复同样被串台守卫丢弃、界面跳回欢迎页)
+    const wasDemo = demoActive.value
     store.deleteMessage(idx)
+    // 快照删除失败消息后的会话:中途激活时 watch 会清空当前会话,补答块按快照在演示键重建
+    // (激活前的删除已如实落真实键,不回改)。toValue 取 store ref 的值——本文件 Ref 在 .ts
+    // 不自动解包是已知存量,快照只引用不深拷:watch 的清空是换对象引用,不会改到旧对象
+    const snapshot = toValue(store.currentSession)
     const replayMessage = await requestReply()
+    if (!wasDemo && demoActive.value) {
+      const newSessionData: SessionItem = {
+        id: genarateSessionId(),
+        title: snapshot.title,
+        modelKey: DEMO_MODEL_KEY,
+        updatedTime: new Date(),
+        messages: [...(snapshot.messages || []), ...(replayMessage.content ? [replayMessage] : [])],
+      }
+      store.createSession(newSessionData)
+      return
+    }
     commitReply(replayMessage)
   }
 

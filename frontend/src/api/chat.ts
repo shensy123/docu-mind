@@ -24,7 +24,10 @@ export async function chatQwenStream(
   callbacks: StreamCallbacks,
   model = 'qwen3.8-flash',
   signal: AbortSignal,
-  passthrough?: AiPassthrough | null
+  passthrough?: AiPassthrough | null,
+  // 复验补修E4:调用方声明「不许回落演示」——落档三处生成请求(总结/草案/正文)置 true,
+  // 失败照旧报错。聊天与落档共用本函数,不声明时无后端回落会把演示引导文案写进落档文本框
+  noDemoFallback = false
 ) {
   const { onToken, onReasoning, onComplete, onError } = callbacks
 
@@ -53,7 +56,8 @@ export async function chatQwenStream(
       // 404 = 线上静态部署没有后端;502/503 = vite proxy 目标不在线(本地未起 bff 的预览)。
       // 两者都是"当前环境没有后端"的信号 → 自动切入本地演示模式,不弹错误
       // 502/503 加提示(验收修改第16条):可能是后端在线但网关暂时不通,静默切换会让本地开发者困惑
-      if ([404, 502, 503].includes(response.status)) {
+      // 复验补修E4:noDemoFallback 时(落档生成)不回落,落到下方统一报错
+      if ([404, 502, 503].includes(response.status) && !noDemoFallback) {
         if (response.status !== 404) {
           ElMessage.info(`未检测到后端服务(HTTP ${response.status})，已切换到演示模式`)
         }
@@ -120,7 +124,8 @@ export async function chatQwenStream(
     }
     // 网络级失败(如 Failed to fetch/连接被拒)同样视为后端不在线 → 切入本地演示模式;
     // 仅限「一个字都没收到」(验收修改第2条):流读到一半的 TypeError 属真实对话中断,照旧报错保半截回复
-    if (error instanceof TypeError && !receivedContent) {
+    // 复验补修E4:noDemoFallback 时(落档生成)同样不回落
+    if (error instanceof TypeError && !receivedContent && !noDemoFallback) {
       activateDemoMode()
       return runDemoStream(messages, callbacks, signal)
     }

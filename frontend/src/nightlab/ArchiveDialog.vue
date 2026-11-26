@@ -117,7 +117,8 @@ const generate = async () => {
       },
       routing.modelKey,
       abortController.signal,
-      routing.passthrough ?? undefined
+      routing.passthrough ?? undefined,
+      true // noDemoFallback(复验补修E4):落档生成失败照旧报错,不回落演示不写引导文案
     )
   } finally {
     generating.value = false
@@ -166,7 +167,8 @@ const generateDraft = async () => {
       },
       routing.modelKey,
       structAbort.signal,
-      routing.passthrough ?? undefined
+      routing.passthrough ?? undefined,
+      true // noDemoFallback(复验补修E4):同智能总结,草案生成失败照旧报错
     )
   } finally {
     generatingDraft.value = false
@@ -215,7 +217,8 @@ const generateContent = async () => {
       },
       routing.modelKey,
       structAbort.signal,
-      routing.passthrough ?? undefined
+      routing.passthrough ?? undefined,
+      true // noDemoFallback(复验补修E4):同智能总结,正文生成失败照旧报错
     )
   } finally {
     generatingContent.value = false

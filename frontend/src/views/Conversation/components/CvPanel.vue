@@ -48,7 +48,6 @@ const {
   streamText,
   streamReasoning,
   errorMsg,
-  firstMessage,
   sendMessage,
   stopStreaming,
   retryMessage,
@@ -68,14 +67,10 @@ const deleteChatMessage = (idx: number) => store.deleteMessage(idx)
 const onTemporaryChat = () => store.onTemporarySession()
 const newSession = () => store.openEmptySession()
 // 演示模式示例问题:走正常发送链路(inputText→sendMessage),流式渲染与中断复用现有逻辑;
-// 当前会话已有内容时先开新会话(验收修改第11条)——每个示例各占一个会话,答案不堆同一会话、
-// 侧栏不再积出多条同名会话。firstMessage 手动补齐:下方 watch 会被 isStreaming 前置守卫挡住
+// 在当前会话直接发送,不另开会话(复验补修E2 撤销验收修改第11条——用户看过效果后定的:
+// 各示例各开一会话反而打散上下文;预置会话标题已带「示例：」前缀,无同名会话顾虑)
 const askDemoQuestion = (question: string) => {
   if (isStreaming.value) return
-  if (messages.value.length) {
-    store.openEmptySession()
-    firstMessage.value = true
-  }
   inputText.value = question
   sendMessage()
 }
@@ -98,6 +93,12 @@ onMounted(async () => {
 const reprobing = ref(false)
 const onReprobe = async () => {
   if (reprobing.value) return
+  // 输出中拦下(复验补修E5①):探测成功即整页刷新,在途回复会被打断;E3 后探测已不翻转演示标记,
+  // 失败路径虽无数据副作用,仍统一等输出结束再检测(与示例按钮置灰、回车拦截同一口径)
+  if (isStreaming.value) {
+    ElMessage.info('当前回复还在输出，结束后再重新检测')
+    return
+  }
   reprobing.value = true
   try {
     const restored = await reprobeBackend()

@@ -4,6 +4,7 @@
 // 约束:不引入新依赖;demoActive 为模块级标记,页面刷新即复位(后端恢复后行为随之恢复)
 // 验收修改(2026-11-25 第二批):示例回答按回执 A 事实核对替换(修正豆包/密钥/事件类型等 7 处说法);
 // 预置会话标题加「示例」、modelKey 改非真实模型、会话 3 换中性内容(去内部待办与未立项方向)
+// 复验补修(2026-11-26):E2 示例问题改回在当前会话直接发送;E3 重探不再先关演示标记;E6 会话 3 末句中性化
 
 import type { StreamCallbacks } from '@/api/chat'
 
@@ -74,30 +75,38 @@ export function probeBackend(): Promise<void> {
   return probePromise
 }
 
-const doProbe = async () => {
+// 「没有后端」的状态码:404=线上静态部署常态,502/503=vite proxy 目标不在线(本地未起 bff)
+const NO_BACKEND_STATUSES = [404, 502, 503]
+
+// 裸探测:GET /api/sessions 的状态码,网络级失败返回 null。进页探测与重新检测共用一套判定
+const fetchProbeStatus = async (): Promise<number | null> => {
   try {
     const response = await fetch('/api/sessions')
-    if ([404, 502, 503].includes(response.status)) {
-      // 502/503 加提示(验收修改第16条):多见于本地后端没开,静默切换会让开发者误以为后端还在线;
-      // 404=线上静态部署常态,不打扰访客(介绍弹窗与演示标签会说明)
-      if (response.status !== 404) {
-        ElMessage.info(`未检测到后端服务(HTTP ${response.status})，已切换到演示模式`)
-      }
-      activateDemoMode()
-    }
+    return response.status
   } catch {
-    // 网络级失败(如 Failed to fetch)同样视为后端不在线
+    return null
+  }
+}
+
+const doProbe = async () => {
+  const status = await fetchProbeStatus()
+  if (status === null || NO_BACKEND_STATUSES.includes(status)) {
+    // 502/503 加提示(验收修改第16条):多见于本地后端没开,静默切换会让开发者误以为后端还在线;
+    // 404=线上静态部署常态,不打扰访客(介绍弹窗与演示标签会说明)
+    if (status !== null && status !== 404) {
+      ElMessage.info(`未检测到后端服务(HTTP ${status})，已切换到演示模式`)
+    }
     activateDemoMode()
   }
 }
 
-// 重新检测后端(验收修改第16条):重置探测缓存与演示标记后重探。
-// 后端已恢复 → 返回 true(调用方提示后刷新页面退出演示态);仍不在线 → 返回 false(演示标记重新置位)
+// 重新检测后端(验收修改第16条;复验补修E3 收紧):裸探测后按结果返回,全程不翻转演示标记——
+// 旧实现先把标记置回 false 再探测,窗口期里的会话写入会按真实键落盘(内存列表仍是演示列表,
+// 最坏把真实 chat_session_list 覆盖成演示会话)。现在探测期间照旧按演示键读写;
+// 后端在线由调用方刷新页面退出(模块级标记随刷新归零),仍不在线则演示态原样保持
 export const reprobeBackend = async (): Promise<boolean> => {
-  probePromise = null
-  demoActive.value = false
-  await probeBackend()
-  return !demoActive.value
+  const status = await fetchProbeStatus()
+  return status !== null && !NO_BACKEND_STATUSES.includes(status)
 }
 
 // 等探测出结论(用于 archive 系接口分流前消竞态:子组件请求可能先于探测完成发出)。
@@ -152,7 +161,7 @@ export const DEMO_SEED_SESSIONS: DemoSeedSession[] = [
       {
         role: 'assistant',
         content:
-          '用标题行的「总结落档」就能把当前对话整理成一份 markdown 文档：可以先生成智能总结，也可以按结构化大纲逐节整理，保存后归入文件管理页，随时查看和编辑。这条演示会话对应的《产品定位讨论》就在文件管理页的演示库里，可以去看看落档后的效果。（演示会话：内容为预置）',
+          '用标题行的「总结落档」就能把当前对话整理成一份 markdown 文档：可以先生成智能总结，也可以按结构化大纲逐节整理，保存后归入文件管理页，随时查看和编辑。文件管理页的演示库里还有几份示例文档，可以去看看落档后的效果。（演示会话：内容为预置）',
       },
     ],
   },

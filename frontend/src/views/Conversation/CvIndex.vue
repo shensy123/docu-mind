@@ -50,6 +50,10 @@ if (typeof window !== 'undefined' && window.matchMedia) {
   left: 0;
   z-index: 30;
   height: 100vh;
+
+  // 抽屉不透明底色(复验补修E1):面板原本透明,下方聊天/顶栏文字透出与会话列表叠印;
+  // 用 EP 背景色(浅色=页面同款白,暗色随主题)。遮罩(z-20)本就盖过 static 顶栏,无需调层
+  background: var(--el-bg-color);
 }
 
 .cv-index__mask {

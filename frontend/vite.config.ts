@@ -3,7 +3,6 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
-import vueDevTools from 'vite-plugin-vue-devtools'
 import { viteMockServe } from 'vite-plugin-mock'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
@@ -12,7 +11,9 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
-    vueDevTools(),
+    // vueDevTools 已移除(复验补修E7,2026-11-26):其浮动胶囊横在页面底部中央,用户要求不显示;
+    // 藏样式会一并藏掉唯一入口,故整个插件摘除(仅 dev 生效,线上构建本就没有)。
+    // 需要组件检查时把 vite-plugin-vue-devtools 重新加回 plugins 即可(包仍在 devDependencies)
     vue(),
     vueJsx(),
     AutoImport({
