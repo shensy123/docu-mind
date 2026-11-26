@@ -4,7 +4,7 @@
 <!-- 5a-3(批5a):U3 二级分组的实现形态由 el-option-group 改 el-cascader(hover 级联/可搜索/仅叶子可选);F3 徽章与 desc 移入节点插槽 -->
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { ArrowDown, ArrowUp, Microphone, Plus } from '@element-plus/icons-vue'
+import { ArrowDown, ArrowUp, Bottom, Microphone, Plus } from '@element-plus/icons-vue'
 import type { AiModelItem } from '@/types/chat/aiModel'
 import { CUSTOM_MODEL_PREFIX } from '@/composables/useAiModel'
 import type { ChatImageData } from '@/types/chat'
@@ -161,14 +161,15 @@ const capabilityTags = (item?: AiModelItem) => {
          两个小胶囊都没有时整层不渲染不占位。状态都在 CvPanel:expanded 受控传入,back/toggle-expand 上抛 -->
     <div v-if="props.showBack || props.suggestQuestions.length" class="cv-input-tools__float">
       <div class="cv-input-tools__controls">
-        <!-- 回到底部:只留向下箭头不带文字(第5条);仅离底时显示;触屏可点区≥44×44(样式) -->
+        <!-- 回到底部:只留细直箭头不带文字(第四轮小修第1条换 Bottom,与收展的尖角 ArrowDown 区分);
+             仅离底时显示;触屏可点区≥44×44 且视觉不撑大(第2条,透明伪元素外扩) -->
         <button
           v-if="props.showBack"
           class="cv-input-tools__pill cv-input-tools__back"
           aria-label="回到底部"
           @click="emit('back')"
         >
-          <el-icon><ArrowDown /></el-icon>
+          <el-icon><Bottom /></el-icon>
         </button>
         <!-- 收起/展开:仅有问题可显示时出现;展开态箭头向下/收起态箭头向上(沿用原小胶囊口径) -->
         <button
@@ -320,16 +321,21 @@ const capabilityTags = (item?: AiModelItem) => {
     }
   }
 
-  // 回到底部:只留向下箭头的圆形小胶囊
+  // 回到底部:细直箭头的圆形小胶囊,两端视觉一致=24px 高(第四轮小修第2条,同「收起/展开」的
+  // 边框/底色/圆角由 __pill 基础样式提供);触屏 44×44 可点区改用透明伪元素外扩——
+  // 直接撑大按钮会带出边框底色成为突兀大圆,伪元素不参与绘制、只扩大命中范围(24+外扩20=44)
   &__back {
+    position: relative; // 触屏透明扩点区伪元素的定位基准
     justify-content: center;
     width: 24px;
     padding: 0;
 
-    // 触屏可点区≥44×44(第5条,同标题图标 A2 口径);电脑端鼠标精准保持 24px 不占空间
     @media (hover: none) {
-      min-width: 44px;
-      min-height: 44px;
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -10px; // 中心上下左右各多 10px:24px 钮外扩成 44×44 命中区
+      }
     }
   }
 

@@ -3,7 +3,9 @@
 <!-- 第三轮小修第6条(2026-11-26):跟底状态机重做——a.流式/落库跟随改即时定位(平滑只留给回底按钮);
      b.「上滚了」只认用户手势(滚轮/触摸拖动/键盘),程序贴底不再误置; c.发消息即贴底打断在途回底动画;
      d.回复落库后等布局稳定(两帧)再贴一次底。回底按钮挪去 CvInputTools 浮层控制行,本组件上报状态+暴露动作 -->
-<!-- 第三轮小修第7条:收起防遮挡留位从滚动容器外(padding)挪进滚动内容(最后一条消息下方 48px) -->
+<!-- 第三轮小修第7条:防遮挡留位从滚动容器外(padding)挪进滚动内容(最后一条消息下方 48px 空白块);
+     第四轮小修第3/4条(2026-11-27):留位改收展一致(有消息且胶囊层在即留,本组件只吃开关);
+     上翻手势在滚不动时(不足一屏/已在顶部)不算上滚,回底钮不再凭空出现 -->
 <script setup lang="ts">
 import { ChatDotRound, Clock, Download, FolderOpened } from '@element-plus/icons-vue'
 import type { ChatMessage } from '@/types/chat'
@@ -18,7 +20,7 @@ interface Props {
   streamText?: string
   streamReasoning?: string
   errorMsg?: string
-  // 第三轮小修第7条:胶囊层收起且有消息时,滚动内容尾部(最后一条消息下方)留 48px 防小胶囊行遮挡
+  // 防遮挡留位(第三轮第7条入内容;第四轮第3条改收展一致):胶囊层还在且有消息时,末条消息下方留 48px
   bottomReserve?: boolean
 }
 const props = withDefaults(defineProps<Props>(), {
@@ -93,8 +95,9 @@ const backToBottom = () => {
   userScrolledUp.value = false
   if (wrap) wrap.scrollTo({ top: wrap.scrollHeight, behavior: 'smooth' })
 }
-// 暴露给 CvPanel:控制行回底按钮(第5条)+ 收起留位后补贴底(第7条)
-defineExpose({ backToBottom, stickToBottom })
+// 暴露给 CvPanel:控制行回底按钮(第三轮第5条);stickToBottom 仅内部跟随用
+// (第四轮第3条留位改收展一致后,原「收起补贴底」动作无外部调用方,不再暴露)
+defineExpose({ backToBottom })
 
 // 「上滚了」只认用户手势(第6条b):scroll 事件只负责「贴近底部就恢复」,不再按距离置「上滚」——
 // 旧实现按距离判定,回底平滑动画在途时被自己触发的滚动改回「上滚」,流式全程不再跟底
@@ -115,9 +118,13 @@ const onScroll = () => {
   }
   userScrolledUp.value = false
 }
+// 滚不动的上翻不算上滚(第四轮小修第4条):内容不足一屏或已在最顶上(scrollTop=0)时,
+// 上翻手势不可能产生向上位移,置「上滚」会让回底钮凭空出现、还压住后续自动跟底——
+// 三个手势统一先过 canScrollUp 这道闸
+const canScrollUp = () => (wrapEl()?.scrollTop ?? 0) > 0
 // 滚轮向上=离开底部
 const onWheel = (event: WheelEvent) => {
-  if (event.deltaY < 0) userScrolledUp.value = true
+  if (event.deltaY < 0 && canScrollUp()) userScrolledUp.value = true
 }
 // 触摸拖动:手指下移=内容上滚=离开底部
 let lastTouchY = 0
@@ -126,7 +133,9 @@ const onTouchStart = (event: TouchEvent) => {
 }
 const onTouchMove = (event: TouchEvent) => {
   const y = event.touches[0]?.clientY
-  if (typeof y === 'number' && y > lastTouchY) userScrolledUp.value = true
+  // 触点可能取不到(类型上 number|undefined):取不到就不动基线,防 undefined 赋给数字变量(第四轮第5条)
+  if (typeof y !== 'number') return
+  if (y > lastTouchY && canScrollUp()) userScrolledUp.value = true
   lastTouchY = y
 }
 // 键盘滚动:仅上滚键算「上滚」;焦点在输入框等可编辑元素里打字不算
@@ -139,7 +148,7 @@ const onKeyDown = (event: KeyboardEvent) => {
   ) {
     return
   }
-  if (UP_KEYS.includes(event.key)) userScrolledUp.value = true
+  if (UP_KEYS.includes(event.key) && canScrollUp()) userScrolledUp.value = true
 }
 
 let boundWrap: HTMLElement | null = null
@@ -226,9 +235,9 @@ watch(
         />
         <cv-message-item v-if="streamingMessage" :message="streamingMessage" streaming />
         <div v-if="errorMsg" class="cv-messages__error">❌ {{ errorMsg }}</div>
-        <!-- 第三轮小修第7条:收起防遮挡留位=最后一条消息下方的 48px 空白块(随内容滚动,滚到底才可见;
-             不能用容器 padding——inner 是 view(height:100%) 的 flex 子项会被压缩到视口高,padding 落在
-             盒模型中部而非内容尾部,对溢出内容不生效) -->
+        <!-- 防遮挡留位(第三轮第7条入内容;第四轮第3条收展一致)=最后一条消息下方的 48px 空白块
+             (随内容滚动,滚到底才可见;不能用容器 padding——inner 是 view(height:100%) 的 flex 子项
+             会被压缩到视口高,padding 落在盒模型中部而非内容尾部,对溢出内容不生效) -->
         <div v-if="bottomReserve" class="cv-messages__reserve" aria-hidden="true" />
       </div>
     </basic-scroll-container>
@@ -255,8 +264,8 @@ watch(
     padding: 16px;
   }
 
-  // 第三轮小修第7条:收起防遮挡留位块(最后一条消息下方 48px)——随内容滚动,
-  // 只有滚到底时才出现一段空白供小胶囊行落位,往上浏览没有横跨底部的白带(旧实现留位在容器外)
+  // 防遮挡留位块(第四轮第3条:收展一致,末条消息下方恒 48px)——随内容滚动,
+  // 滚到底时是一段供小胶囊行落位的空白,往上浏览没有横跨底部的白带(旧实现留位在容器外)
   &__reserve {
     height: 48px;
     flex-shrink: 0;

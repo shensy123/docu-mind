@@ -103,25 +103,14 @@ const suggestExpanded = ref(
 )
 // 回底按钮可见性:CvMessages 上报「用户上滚了」,控制行经 showBack 传入(第5条)
 const messagesScrolledUp = ref(false)
-const messagesRef = useTemplateRef<{ backToBottom: () => void; stickToBottom: () => void }>(
-  'messagesRef'
-)
+const messagesRef = useTemplateRef<{ backToBottom: () => void }>('messagesRef')
 const onBackToBottom = () => {
   messagesRef.value?.backToBottom()
 }
-// 防遮挡(七之二,第三轮小修第7条改位):聊天区有消息且胶囊层收起时,留 48px 防收起态小胶囊行
-// 盖住最后一条消息——留位已从滚动容器外挪进滚动内容(最后一条消息下方);展开态临时盖在消息上不留位;
-// 层不存在(问题问完)也不留
-const needReserve = computed(
-  () => messages.value.length > 0 && !suggestExpanded.value && suggestQuestions.value.length > 0
-)
-// 第7条配套:贴底状态下收起,留位入内容后要再贴一次底——否则视口停在原处,最后一条消息
-// 仍贴着输入区上沿、照旧被小胶囊行压住;等布局更新完(下一帧)再即时贴底,上滚浏览时不插手
-watch(needReserve, async (reserved, before) => {
-  if (!reserved || before || messagesScrolledUp.value) return
-  await nextTick()
-  requestAnimationFrame(() => messagesRef.value?.stickToBottom())
-})
+// 防遮挡(七之二起,第四轮小修第3条改口径):聊天区有消息且胶囊层还在时,末条消息下方恒留 48px
+// ——展开/收起两边一致,内容高度不随收展变化,切换时视图不跳;留位块在滚动内容里
+// (第三轮第7条),上滚浏览无白带;层不存在(问题问完)留位随之消失
+const needReserve = computed(() => messages.value.length > 0 && suggestQuestions.value.length > 0)
 
 // 演示模式(2026-11-25 改版):进页探测后端,不在线则弹一次介绍;此后常驻形态=标题旁「演示模式」
 // 标签(点击回看介绍)。介绍弹窗同一浏览器只弹一次(验收修改第7条)——刷新/切页不再打扰,
@@ -231,7 +220,7 @@ const onReprobe = async () => {
         </el-tooltip>
       </div>
     </header>
-    <!-- 第7条:needReserve=胶囊层收起+有消息时,滚动内容尾部(最后一条消息下方)留 48px 防小胶囊行遮挡 -->
+    <!-- 第四轮第3条:needReserve=胶囊层还在+有消息时,末条消息下方恒留 48px(收展一致,切换视图不跳) -->
     <cv-messages
       ref="messagesRef"
       class="cv-panel__messages"
