@@ -281,7 +281,7 @@ const capabilityTags = (item?: AiModelItem) => {
 
   // 手机窄屏(验收修改第4条,两态生效):示例问题行改横向滑动(不再叠到会话栏/换行堆高);
   // 输入行换行排列(390px 宽时级联与发送按钮折到第二行,输入框不再被挤没)
-  @media (max-width: 768px) {
+  @media (width <= 768px) {
     padding: 8px 10px;
 
     &__demo-questions {

@@ -28,6 +28,11 @@ export async function chatQwenStream(
 ) {
   const { onToken, onReasoning, onComplete, onError } = callbacks
 
+  // 是否收到过任何流内容(text/reasoning)——异常回落演示的判定依据:
+  // 只有「一个字都没收到」才说明后端从没接上(该进演示);收到一半再断属真实对话中断,走报错。
+  // 声明在 try 外:catch 分支要读
+  let receivedContent = false
+
   try {
     // 访客透传头:有 passthrough 才携带(钥匙随请求发 bff、仅过内存);无则请求与改造前逐字节一致
     const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -67,9 +72,6 @@ export async function chatQwenStream(
     const decoder = new TextDecoder()
     let buffer = ''
     let fullText = ''
-    // 是否收到过任何流内容(text/reasoning)——异常回落演示的判定依据:
-    // 只有「一个字都没收到」才说明后端从没接上(该进演示);收到一半再断属真实对话中断,走报错
-    let receivedContent = false
 
     while (true) {
       const { done, value } = await reader.read()

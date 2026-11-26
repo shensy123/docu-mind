@@ -182,6 +182,16 @@ const probeModels = async () => {
       <header class="ai-provider__header">
         <el-button :icon="Back" text @click="router.push('/conversation')">返回对话</el-button>
         <h1 class="ai-provider__title">AI 供应商设置</h1>
+        <!-- 演示标识(验收修改第13条):演示态下「获取模型列表」等经后端的操作不可用,如实标注 -->
+        <el-tag
+          v-if="demoActive"
+          class="ai-provider__demo-tag"
+          type="warning"
+          effect="plain"
+          size="small"
+        >
+          演示模式
+        </el-tag>
         <span class="ai-provider__spacer" />
         <!-- 语音 v2 通道选择器入口(批5b-1) -->
         <el-button text @click="router.push('/voice-channels')">语音通道设置</el-button>
@@ -348,6 +358,10 @@ const probeModels = async () => {
     margin: 0;
     font-size: 20px;
     color: var(--el-text-color-primary);
+  }
+
+  &__demo-tag {
+    flex-shrink: 0;
   }
 
   &__spacer {

@@ -73,8 +73,10 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: path => path.replace(/^\/api/, ''),
       },
-      // 语音通道 v2 整段 ASR 等接口直连 bff 前缀(批5b 新增;漏配致浏览器请求落在 vite 自身 404)
-      '/voice': {
+      // 语音通道 v2 整段 ASR 接口直连 bff 前缀(批5b 新增;漏配致浏览器请求落在 vite 自身 404)。
+      // 前缀精确到 /voice/asr(验收修改顺带发现):原 '/voice' 前缀会吞掉同头的 /voice-channels 页面路由,
+      // dev 直访/刷新该页 502;bff 仅此一个 voice 端点,收窄无遗漏
+      '/voice/asr': {
         target: process.env.BFF_PROXY_ORIGIN || 'http://localhost:3000',
         changeOrigin: true,
       },

@@ -238,7 +238,7 @@ const onReprobe = async () => {
   }
 
   // 手机窄屏(验收修改第4条,两态生效):标题可收缩省略,防一字一行;动作区收距
-  @media (max-width: 768px) {
+  @media (width <= 768px) {
     &__header {
       padding: 10px 12px;
     }

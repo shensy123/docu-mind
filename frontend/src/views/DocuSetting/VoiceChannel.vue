@@ -1,6 +1,7 @@
 <!-- 语音 v2 通道选择器(批5b-1):每通道介绍卡(实时性/额度限制/已用时长)+单选;时长来源官方/本地如实标注 -->
 <script setup lang="ts">
 // 语音通道选择:状态读写 voiceChannels(localStorage cv_voice_channel);用量读 cv_voice_usage
+import { demoActive } from '@/api/demoStream'
 import {
   VOICE_CHANNELS,
   getChannelUsage,
@@ -25,11 +26,17 @@ const select = (channel: (typeof VOICE_CHANNELS)[number]) => {
   selectedId.value = channel.id
 }
 
-const statusText = (status: string) =>
-  status === 'ready' ? '可用' : status === 'unconfigured' ? '未配置' : '规划中'
+// 演示态如实标注(验收修改第13条):转写请求走 bff,无后端时通道实际不可用——ready 通道标「需本地后端」,
+// 不与对话页「演示模式暂不支持语音输入」的提示打架;真实态照旧
+const statusText = (status: string) => {
+  if (demoActive.value && status === 'ready') return '需本地后端'
+  return status === 'ready' ? '可用' : status === 'unconfigured' ? '未配置' : '规划中'
+}
 
-const statusTagType = (status: string) =>
-  status === 'ready' ? 'success' : status === 'unconfigured' ? 'warning' : 'info'
+const statusTagType = (status: string) => {
+  if (demoActive.value && status === 'ready') return 'warning'
+  return status === 'ready' ? 'success' : status === 'unconfigured' ? 'warning' : 'info'
+}
 
 const timingLabel = (source: string) =>
   source === 'official' ? '官方计时' : source === 'local' ? '本地累计' : '无计时'
