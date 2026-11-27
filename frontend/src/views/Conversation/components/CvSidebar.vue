@@ -1,11 +1,14 @@
 <!-- 侧边栏容器:BasicCollapse 包裹(展开 260px / 折叠 0px 完全收起),展开态=标题行+CvMenu(弹性滚动区)+CvSetting(固定底栏) -->
 <!-- 复测⑤(批5a):收展按钮挪 CvPanel 标题行,折叠态不再留 36px 图标栏(rail 删除);collapsed 由 CvIndex 持有(v-model) -->
 <!-- 移动端做全 A4(2026-11-26):抽屉形态(drawer)标题行右侧加关闭按钮——用户不必非点遮罩收抽屉 -->
+<!-- 第五轮小修第4条(2026-11-27):「演示模式」小标签自会话页标题栏挪来,放「会话列表」标题右侧
+     (电脑=侧栏顶部,手机=抽屉顶部),点击经 demo-intro 事件由 CvIndex 打开介绍弹窗;真实模式不渲染 -->
 <script setup lang="ts">
 import { Close } from '@element-plus/icons-vue'
 import BasicCollapse from '@/components/common/BasicCollapse.vue'
 import CvMenu from './CvMenu.vue'
 import CvSetting from './CvSetting.vue'
+import { demoActive } from '@/api/demoStream'
 
 const collapsed = defineModel<boolean>('collapsed', { default: false })
 
@@ -14,8 +17,8 @@ interface Props {
   drawer?: boolean
 }
 const props = withDefaults(defineProps<Props>(), { drawer: false })
-// A3:会话选中事件自 CvMenu 上报,CvIndex 依窄屏态收抽屉
-const emit = defineEmits<{ 'session-open': [] }>()
+// A3:会话选中事件自 CvMenu 上报,CvIndex 依窄屏态收抽屉;demo-intro:演示标签点击,弹窗在 CvIndex
+const emit = defineEmits<{ 'session-open': []; 'demo-intro': [] }>()
 </script>
 
 <template>
@@ -32,6 +35,17 @@ const emit = defineEmits<{ 'session-open': [] }>()
     <div class="cv-sidebar__inner">
       <div class="cv-sidebar__header">
         <span class="cv-sidebar__title">会话列表</span>
+        <!-- 演示模式常驻标识(第五轮小修第4条):黄色描边小标签,样式沿用会话页标题栏原样;真实模式不渲染 -->
+        <el-tag
+          v-if="demoActive"
+          class="cv-sidebar__demo-tag"
+          type="warning"
+          effect="plain"
+          size="small"
+          @click="emit('demo-intro')"
+        >
+          演示模式
+        </el-tag>
         <!-- A4:仅抽屉形态显示;点击区 ≥44×44 与 CvPanel 触屏动作图标同口径 -->
         <button
           v-if="props.drawer"
@@ -77,6 +91,12 @@ const emit = defineEmits<{ 'session-open': [] }>()
   font-size: 14px;
   font-weight: 600;
   color: var(--el-text-color-primary);
+}
+
+// 演示模式小标签(第五轮小修第4条):标题右侧同一行(header 已 align-center 垂直居中),不换行不撑破
+.cv-sidebar__demo-tag {
+  flex-shrink: 0;
+  cursor: pointer;
 }
 
 // A4:抽屉关闭按钮——原生 button 保证键盘可达;右对齐(margin-left:auto),点击区 44×44

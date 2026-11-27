@@ -44,6 +44,27 @@ const emit = defineEmits<{
 const inputText = defineModel<string>('inputText', { default: '' })
 const modelKey = defineModel<string>('modelKey', { default: '' })
 
+// 第五轮小修第5条:演示态选择拦截必须在本组件做——defineModel 对点选有乐观本地值,只拦父级
+// setter 拦不住 el-cascader 的内部选中回显。点选只弹提示不外抛;随后借一次「赋值变化」
+// (空串→不存在的键→空串)触发级联内部清空选中态,选择框回到占位文案「演示模式 · 预置回复」;
+// 真实态原样透传(写会话模型)
+const DEMO_ECHO_RESET_KEY = '__demo_reset__'
+const demoEcho = ref('')
+const cascaderKey = computed<string>({
+  get: () => (demoActive.value ? demoEcho.value : modelKey.value),
+  set: key => {
+    if (demoActive.value) {
+      ElMessage.info('演示模式下切换模型不生效，回复都是预置的')
+      demoEcho.value = DEMO_ECHO_RESET_KEY
+      nextTick(() => {
+        demoEcho.value = ''
+      })
+      return
+    }
+    modelKey.value = key
+  },
+})
+
 // U3(批3.5):二级分组——内置出厂模型归「内置(试用)」组,访客自配模型按供应商分组(组名取 label 的供应商名前缀)
 interface ModelGroup {
   label: string
@@ -226,15 +247,16 @@ const capabilityTags = (item?: AiModelItem) => {
       />
       <!-- 5a-3(批5a):el-select 二级分组改 el-cascader——hover 级联+可搜索+仅叶子可选+不显示全路径;F3 徽章在叶子节点渲染 -->
       <!-- 复测②:desc 介绍语移除(拼接文本是二级面板宽度跳动主因)+popper 定宽(见全局样式 cv-model-cascader) -->
-      <!-- 演示态置灰+占位文案(验收修改第10条):切换模型不会改变预置回复,如实标注防访客误会真模型在答 -->
+      <!-- 演示态占位文案(验收修改第10条)+第五轮小修第5条放开点选:可点开查看/搜索/点选,点选后
+           由 CvPanel 的 modelKey setter 拦下(不落库、弹提示),v-model 维持空值,选择框回到占位文案;
+           切换模型不改变预置回复,如实标注防访客误会真模型在答 -->
       <el-cascader
-        v-model="modelKey"
+        v-model="cascaderKey"
         class="cv-input-tools__model"
         popper-class="cv-model-cascader"
         :options="cascaderOptions"
         :props="cascaderProps"
         :show-all-levels="false"
-        :disabled="demoActive"
         :placeholder="demoActive ? '演示模式 · 预置回复' : '选择AI模型'"
         filterable
       >
@@ -322,10 +344,15 @@ const capabilityTags = (item?: AiModelItem) => {
   }
 
   // 回到底部:细直箭头的圆形小胶囊,两端视觉一致=24px 高(第四轮小修第2条,同「收起/展开」的
-  // 边框/底色/圆角由 __pill 基础样式提供);触屏 44×44 可点区改用透明伪元素外扩——
-  // 直接撑大按钮会带出边框底色成为突兀大圆,伪元素不参与绘制、只扩大命中范围(24+外扩20=44)
+  // 边框/底色/圆角由 __pill 基础样式提供);触屏可点区用透明伪元素以中心定位——直接撑大按钮
+  // 会带出边框底色成为突兀大圆,伪元素不参与绘制、只扩大命中范围。
+  // 第五轮小修第3条:弃用 inset 外扩(起点是边框内侧 22px,24+外扩20 实得 42×42 不达标),
+  // 改按中心定位 46×46(≥44 达标,且给 ±22 边界点留 1px 余量——44×44 时正好踩边的点击
+  // 会落给下方的输入工具条/右侧相邻胶囊,实测踩线失败);z-index:1 压过右侧相邻小胶囊,
+  // 保住右向命中区(代价=邻居胶囊左缘数像素归回底钮,取舍记此处)
   &__back {
     position: relative; // 触屏透明扩点区伪元素的定位基准
+    z-index: 1;
     justify-content: center;
     width: 24px;
     padding: 0;
@@ -334,7 +361,11 @@ const capabilityTags = (item?: AiModelItem) => {
       &::after {
         content: '';
         position: absolute;
-        inset: -10px; // 中心上下左右各多 10px:24px 钮外扩成 44×44 命中区
+        left: 50%;
+        top: 50%;
+        width: 46px;
+        height: 46px;
+        transform: translate(-50%, -50%); // 中心上下左右各 23px:46×46 命中区
       }
     }
   }

@@ -1,7 +1,8 @@
-<!-- AI 供应商设置页(批3 MVP):预置模板只读 + 我的供应商增删改/启用 + 表单(获取模型列表)。 -->
+<!-- 设置页(批3 MVP 起家,第五轮小修第6条更名:标题「AI 供应商设置」→「设置」):预置模板只读 + 我的供应商增删改/启用 + 表单(获取模型列表)+ 语音通道(自独立页迁入)。 -->
 <!-- 溯源:批3「AI 接入可配」MVP(任务书 2026-11-18);钥匙仅存访客浏览器 localStorage,bff 只随请求透传不落盘。 -->
 <!-- 约束:顶层路由 /ai-provider(CvSetting 设置按钮入口);MVP 不做供应商 logo/多供应商切换 UI 精细化。 -->
 <!-- 批3.5(2026-11-20):U2 两列表头/U4 模板 Key 链接/U5 居中+el-scrollbar/U6 同名同址查重/A1 Key 脱敏回显/A2 合并测试连接/A4 地址规范化。 -->
+<!-- 第五轮小修(2026-11-27):第4条「重新检测后端」标签挪入页头与「演示模式」并排;第6条语音通道自独立页 /voice-channels 迁入为节(预置模板之后、数据管理之前),页头「语音通道设置」入口按钮随之删除。 -->
 <script setup lang="ts">
 import { Back, Plus, Delete, Refresh } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus' // ElMessageBox 不在 auto-import 生效集(同 CvSetting 显式引入)
@@ -11,10 +12,11 @@ import {
   type ProviderConfig,
   type ProviderModelItem,
 } from '@/types/chat/aiProvider'
-import { demoActive } from '@/api/demoStream'
+import { demoActive, reprobeBackend } from '@/api/demoStream'
 import { useProviderStore } from '@/store/provider'
 import { useConversationStore } from '@/store/conversation'
 import { fetchProviderModels } from '@/api/provider'
+import VoiceChannel from './VoiceChannel.vue'
 
 const conversationStore = useConversationStore()
 
@@ -143,6 +145,27 @@ const deleteAllSessions = () => {
     .catch(() => {})
 }
 
+// ---------- 重新检测后端(第五轮小修第4条自 CvPanel 挪入;验收修改第16条溯源) ----------
+// 演示标记此前只进不出(唯一退出=整页刷新)——后端恢复后可点此重探,在线则提示后自动刷新切回
+// 真实对话;仍不在线保持演示态。会话页原有的「输出中拦下」守卫不随迁:进本页即已离开对话页,
+// 没有输出在途;探测成功即整页刷新,无打断面
+const reprobing = ref(false)
+const onReprobe = async () => {
+  if (reprobing.value) return
+  reprobing.value = true
+  try {
+    const restored = await reprobeBackend()
+    if (restored) {
+      ElMessage.success('已检测到后端服务，正在刷新页面…')
+      setTimeout(() => window.location.reload(), 800)
+    } else {
+      ElMessage.info('仍未检测到后端服务，继续演示模式')
+    }
+  } finally {
+    reprobing.value = false
+  }
+}
+
 // ---------- 探测(「获取模型列表」单路径,批3.5 A2 合并原「测试连接」;经 /chat/models 中转) ----------
 const probeModels = async () => {
   // 演示模式(验收修改第13条):探测经 bff 中转,无后端必失败弹「连接失败」——换成如实提示
@@ -181,7 +204,7 @@ const probeModels = async () => {
     <div class="ai-provider">
       <header class="ai-provider__header">
         <el-button :icon="Back" text @click="router.push('/conversation')">返回对话</el-button>
-        <h1 class="ai-provider__title">AI 供应商设置</h1>
+        <h1 class="ai-provider__title">设置</h1>
         <!-- 演示标识(验收修改第13条):演示态下「获取模型列表」等经后端的操作不可用,如实标注 -->
         <el-tag
           v-if="demoActive"
@@ -192,9 +215,19 @@ const probeModels = async () => {
         >
           演示模式
         </el-tag>
+        <!-- 重新检测后端(第五轮小修第4条):后端恢复的手动退出口,与「演示模式」并排,样子沿用会话页原样 -->
+        <el-tag
+          v-if="demoActive"
+          class="ai-provider__demo-tag ai-provider__demo-tag--action"
+          type="info"
+          effect="plain"
+          size="small"
+          @click="onReprobe"
+        >
+          {{ reprobing ? '检测中…' : '重新检测后端' }}
+        </el-tag>
         <span class="ai-provider__spacer" />
-        <!-- 语音 v2 通道选择器入口(批5b-1) -->
-        <el-button text @click="router.push('/voice-channels')">语音通道设置</el-button>
+        <!-- 「语音通道设置」入口按钮已随第五轮小修第6条删除:语音通道节就地并入本页 -->
       </header>
 
       <el-alert
@@ -252,6 +285,16 @@ const probeModels = async () => {
           </div>
           <el-button text type="primary" @click="openCreate(preset)">使用模板</el-button>
         </div>
+      </section>
+
+      <!-- 语音通道节(第五轮小修第6条):原 /voice-channels 独立页内容原样迁入,组件就地复用
+           (VoiceChannel.vue 已转为嵌入件,原卡片外框弃用,套本页节样式);
+           演示态不显示——通道转写请求走 bff,演示站无后端,这一节只会误导 -->
+      <section v-if="!demoActive" class="ai-provider__section">
+        <div class="ai-provider__section-head">
+          <h2 class="ai-provider__section-title">语音识别通道</h2>
+        </div>
+        <voice-channel />
       </section>
 
       <!-- 复测⑤(批5a):数据管理区——删除所有会话自对话页底栏迁入 -->
@@ -362,6 +405,11 @@ const probeModels = async () => {
 
   &__demo-tag {
     flex-shrink: 0;
+  }
+
+  // 「重新检测后端」标签可点(第五轮小修第4条);演示标识标签仅指示不可点
+  &__demo-tag--action {
+    cursor: pointer;
   }
 
   &__spacer {
@@ -489,7 +537,8 @@ const probeModels = async () => {
   }
 
   // 窄屏头部(移动端做全 D,2026-11-26,仅窄屏):标题单行省略不竖排(竖排成因=flex 挤压+中文逐字换行,
-  // nowrap 治本);放不下的「语音通道设置」按钮自然换行,spacer 弹性把它推到第二行右对齐
+  // nowrap 治本);两枚演示标签放不下时自然换行,spacer 弹性把它们推到第二行(第五轮小修第6条起
+  // 页头已无「语音通道设置」按钮,标题改「设置」后整行更宽裕,390px 实测一行放得下)
   @media (width <= 768px) {
     &__header {
       flex-wrap: wrap;

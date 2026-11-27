@@ -4,9 +4,8 @@ import { ChatDotRound, Clock, Download, Expand, Fold, FolderOpened } from '@elem
 import BasicLayout from '@/components/common/BasicLayout.vue'
 import CvMessages from './CvMessages.vue'
 import CvInputTools from './CvInputTools.vue'
-import CvDemoDialog from './CvDemoDialog.vue'
 import ArchiveDialog from '@/nightlab/ArchiveDialog.vue'
-import { DEMO_QUESTIONS, demoActive, probeBackend, reprobeBackend } from '@/api/demoStream'
+import { DEMO_QUESTIONS, demoActive } from '@/api/demoStream'
 import { useConversationStore } from '@/store/conversation'
 import { useAiModel } from '@/composables/useAiModel'
 import { useConversationChat } from '@/composables/useConversationChat'
@@ -60,7 +59,9 @@ const {
 const messages = computed(() => store.currentSession.messages || [])
 // 复测⑥:新会话标题 fallback 去英文括号(无信息量)
 const title = computed(() => store.currentSession.title || '新会话')
-// 演示态返回空值让级联选择器显示占位文案「演示模式 · 预置回复」(验收修改第10条);真实态照旧
+// 演示态返回空值让级联选择器显示占位文案「演示模式 · 预置回复」(验收修改第10条);
+// 真实态照旧。第五轮小修第5条:演示态点选拦截在 CvInputTools 本地(提示+清回显),
+// 不外抛不落库——这里的 setter 演示态收不到,会话里记的模型与落档文档头都不变
 const modelKey = computed({
   get: () => (demoActive.value ? '' : store.currentModelKey),
   set: (key: string) => store.updateModelKey(key),
@@ -111,44 +112,6 @@ const onBackToBottom = () => {
 // ——展开/收起两边一致,内容高度不随收展变化,切换时视图不跳;留位块在滚动内容里
 // (第三轮第7条),上滚浏览无白带;层不存在(问题问完)留位随之消失
 const needReserve = computed(() => messages.value.length > 0 && suggestQuestions.value.length > 0)
-
-// 演示模式(2026-11-25 改版):进页探测后端,不在线则弹一次介绍;此后常驻形态=标题旁「演示模式」
-// 标签(点击回看介绍)。介绍弹窗同一浏览器只弹一次(验收修改第7条)——刷新/切页不再打扰,
-// 后续靠常驻标签自行打开;演示数据记忆键与真实数据隔离(demo_ 前缀)
-const DEMO_INTRO_SEEN_KEY = 'demo_intro_seen'
-const demoIntroVisible = ref(false)
-onMounted(async () => {
-  await probeBackend()
-  if (demoActive.value && !localStorage.getItem(DEMO_INTRO_SEEN_KEY)) {
-    localStorage.setItem(DEMO_INTRO_SEEN_KEY, '1')
-    demoIntroVisible.value = true
-  }
-})
-
-// 重新检测后端(验收修改第16条):演示标记此前只进不出(唯一退出=整页刷新)——
-// 后端恢复后可点此重探,在线则提示后自动刷新切回真实对话;仍不在线保持演示态
-const reprobing = ref(false)
-const onReprobe = async () => {
-  if (reprobing.value) return
-  // 输出中拦下(复验补修E5①):探测成功即整页刷新,在途回复会被打断;E3 后探测已不翻转演示标记,
-  // 失败路径虽无数据副作用,仍统一等输出结束再检测(与示例按钮置灰、回车拦截同一口径)
-  if (isStreaming.value) {
-    ElMessage.info('当前回复还在输出，结束后再重新检测')
-    return
-  }
-  reprobing.value = true
-  try {
-    const restored = await reprobeBackend()
-    if (restored) {
-      ElMessage.success('已检测到后端服务，正在刷新页面…')
-      setTimeout(() => window.location.reload(), 800)
-    } else {
-      ElMessage.info('仍未检测到后端服务，继续演示模式')
-    }
-  } finally {
-    reprobing.value = false
-  }
-}
 </script>
 
 <template>
@@ -170,27 +133,8 @@ const onReprobe = async () => {
         </el-icon>
       </el-tooltip>
       <h1 class="cv-panel__title">{{ title }}</h1>
-      <!-- 演示模式常驻标识:标题旁小标签(点击回看介绍弹窗)+「重新检测后端」(后端恢复的手动退出口) -->
-      <el-tag
-        v-if="demoActive"
-        class="cv-panel__demo-tag"
-        type="warning"
-        effect="plain"
-        size="small"
-        @click="demoIntroVisible = true"
-      >
-        演示模式
-      </el-tag>
-      <el-tag
-        v-if="demoActive"
-        class="cv-panel__demo-tag"
-        type="info"
-        effect="plain"
-        size="small"
-        @click="onReprobe"
-      >
-        {{ reprobing ? '检测中…' : '重新检测后端' }}
-      </el-tag>
+      <!-- 第五轮小修第4条:「演示模式」与「重新检测后端」两标签撤出会话页标题栏(手机上曾把标题挤到
+           只剩 18px)——前者挪会话列表标题旁(CvSidebar),后者挪设置页页头(AiProvider);本栏只留标题+动作 -->
       <div class="cv-panel__actions">
         <el-tooltip content="总结落档" :disabled="isTouchOnly">
           <el-icon
@@ -256,8 +200,6 @@ const onReprobe = async () => {
       :model-label="currentModel"
       :provider-label="currentProvider"
     />
-    <!-- 演示模式:介绍弹窗(同一浏览器首次进站自动弹一次,标签点击回看);示例问题胶囊在输入区上方右侧(CvInputTools) -->
-    <cv-demo-dialog v-model="demoIntroVisible" />
   </basic-layout>
 </template>
 
@@ -277,12 +219,6 @@ const onReprobe = async () => {
     color: var(--el-text-color-primary);
   }
 
-  &__demo-tag {
-    flex-shrink: 0;
-    margin-left: 4px;
-    cursor: pointer;
-  }
-
   &__actions {
     display: flex;
     gap: 12px;
@@ -298,7 +234,8 @@ const onReprobe = async () => {
     }
   }
 
-  // 手机窄屏(验收修改第4条,两态生效):标题可收缩省略,防一字一行;动作区收距
+  // 手机窄屏(验收修改第4条,两态生效):标题可收缩省略,防一字一行;动作区收距。
+  // 第五轮小修第4条起标题栏再无标签,标题不再被挤,省略兜底保留(超长会话名仍需要)
   @media (width <= 768px) {
     &__header {
       padding: 10px 12px;
@@ -311,10 +248,6 @@ const onReprobe = async () => {
       font-size: 17px;
       white-space: nowrap;
       text-overflow: ellipsis;
-    }
-
-    &__demo-tag {
-      margin-left: 2px;
     }
 
     &__actions {
