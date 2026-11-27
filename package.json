@@ -35,7 +35,7 @@
   "lint-staged": {
     "frontend/**/*.{js,jsx,ts,tsx,vue}": [
       "eslint --fix --config frontend/eslint.config.ts",
-      "prettier --write"
+      "prettier --write --ignore-path frontend/.prettierignore"
     ],
     "frontend/**/*.{css,scss,sass}": [
       "stylelint --config frontend/stylelint.config.mjs --fix",

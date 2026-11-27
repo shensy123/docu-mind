@@ -1,0 +1,5 @@
+# 自动生成的类型声明文件由工具维护(unplugin-auto-import / unplugin-vue-components),
+# 每次起 Vite/Vitest 会按工具原样输出重写;入库版本=工具原样输出,不再走 Prettier
+# (第五轮小修第7条,2026-11-27;详见根 AGENTS.md「自动导入」节)
+src/types/auto-imports.d.ts
+src/types/components.d.ts
