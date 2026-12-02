@@ -3,7 +3,6 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
-import vueDevTools from 'vite-plugin-vue-devtools'
 import { viteMockServe } from 'vite-plugin-mock'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
@@ -12,7 +11,9 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
-    vueDevTools(),
+    // vueDevTools 已移除(复验补修E7,2026-11-26):其浮动胶囊横在页面底部中央,用户要求不显示;
+    // 藏样式会一并藏掉唯一入口,故整个插件摘除(仅 dev 生效,线上构建本就没有)。
+    // 需要组件检查时把 vite-plugin-vue-devtools 重新加回 plugins 即可(包仍在 devDependencies)
     vue(),
     vueJsx(),
     AutoImport({
@@ -72,6 +73,13 @@ export default defineConfig({
         target: process.env.BFF_PROXY_ORIGIN || 'http://localhost:3000',
         changeOrigin: true,
         rewrite: path => path.replace(/^\/api/, ''),
+      },
+      // 语音通道 v2 整段 ASR 接口直连 bff 前缀(批5b 新增;漏配致浏览器请求落在 vite 自身 404)。
+      // 前缀精确到 /voice/asr(验收修改顺带发现):原 '/voice' 前缀会吞掉同头的 /voice-channels 页面路由,
+      // dev 直访/刷新该页 502;bff 仅此一个 voice 端点,收窄无遗漏
+      '/voice/asr': {
+        target: process.env.BFF_PROXY_ORIGIN || 'http://localhost:3000',
+        changeOrigin: true,
       },
     },
   },

@@ -39,13 +39,24 @@ const asyncRoutes: RouteRecordRaw[] = [
     meta: { title: 'Conversation' },
   },
   {
-    // AI 供应商设置(批3 MVP 2026-11-18):顶层整页,同 /conversation 惯例;
+    // 设置页(批3 MVP 2026-11-18 起家;第五轮小修第6条更名:页面标题与标签页名「AI 供应商设置」→「设置」,
+    // 语音通道节就地并入):顶层整页,同 /conversation 惯例;
     // 不挂 /setting 子路由——SettingLayout 现无 router-view,子路由无法渲染(现状疑点,见批3回执)
     path: '/ai-provider',
     name: 'AiProvider',
     component: () => import('@/views/DocuSetting/AiProvider.vue'),
-    meta: { title: 'AI 供应商设置' },
+    meta: { title: '设置' },
   },
+  {
+    // 文件管理(F5 夜循环试点① 2026-11-21):归档 .md 文件的树形浏览+查看/编辑,与 F4 落档目录联动;
+    // 顶层整页同 /ai-provider 惯例(SettingLayout 无 router-view)
+    path: '/files',
+    name: 'FileManager',
+    component: () => import('@/nightlab/FileManagerPage.vue'),
+    meta: { title: '文件管理' },
+  },
+  // 语音 v2 通道独立页(/voice-channels)已于第五轮小修第6条(2026-11-27)摘除:
+  // 内容原样迁入设置页「语音识别通道」节(VoiceChannel.vue 转为嵌入件),应用内无别处链接此地址,不做跳转
   {
     path: '/',
     redirect: '/conversation',

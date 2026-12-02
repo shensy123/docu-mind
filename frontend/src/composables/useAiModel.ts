@@ -6,6 +6,7 @@
 import { AI_MODEL_LIST, type AiModelItem } from '@/types/chat/aiModel'
 import type { ProviderConfig } from '@/types/chat/aiProvider'
 import { useProviderStore } from '@/store/provider'
+import { resolveCapabilities } from '@/nightlab/modelCapabilities'
 
 /** 访客模型的复合 key 前缀(内置模型无前缀) */
 export const CUSTOM_MODEL_PREFIX = 'custom:'
@@ -40,7 +41,8 @@ export const resolveModelRouting = (
   const provider = providers.find(
     item => item.id === providerId && item.enabled && item.models.some(m => m.id === modelId)
   )
-  if (!provider) return { modelKey, passthrough: null }
+  // modelId 缺段(畸形复合键)与供应商不可用同判:回落内置默认路径
+  if (!provider || !modelId) return { modelKey, passthrough: null }
 
   return {
     modelKey: modelId,
@@ -54,14 +56,19 @@ export function useAiModel(modelKey?: string) {
   const currentModelKey = ref<string>(modelKey || 'qwen3.8-flash')
 
   // 合并清单:内置出厂在前(试用层),启用中的访客供应商模型追加在后;访客模型不带 greeting/desc 细节
+  // F3(夜循环试点①):统一附能力标签(内置查静态表,访客按真实模型 id 关键词推断),仅供下拉徽章与软提示
   const modelList = computed<AiModelItem[]>(() => [
-    ...AI_MODEL_LIST,
+    ...AI_MODEL_LIST.map(m => ({
+      ...m,
+      capabilities: m.capabilities ?? resolveCapabilities(m.modelKey),
+    })),
     ...providerStore.enabledProviders.flatMap(provider =>
       provider.models.map(m => ({
         modelKey: buildCustomModelKey(provider.id, m.id),
         label: `${provider.name}｜${m.label}`,
         desc: '访客自配供应商',
         provider: provider.id,
+        capabilities: resolveCapabilities(m.id),
       }))
     ),
   ])

@@ -8,11 +8,13 @@
     "lint:fix": "eslint . --fix"
   },
   "dependencies": {
+    "@types/ws": "^8.18.2",
     "better-sqlite3": "^13.0.3",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
-    "openai": "^6.42.0"
+    "openai": "^6.42.0",
+    "ws": "^8.23.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -1,15 +1,49 @@
 <!-- 聊天区容器(垂直):标题行 + 消息窗口(CvMessages) + 输入工具条(CvInputTools)。流式编排在 useConversationChat,状态在 store/conversation.ts -->
 <script setup lang="ts">
-import { Plus, Clock } from '@element-plus/icons-vue'
+import { ChatDotRound, Clock, Download, Expand, Fold, FolderOpened } from '@element-plus/icons-vue'
 import BasicLayout from '@/components/common/BasicLayout.vue'
 import CvMessages from './CvMessages.vue'
 import CvInputTools from './CvInputTools.vue'
+import ArchiveDialog from '@/nightlab/ArchiveDialog.vue'
+import { DEMO_QUESTIONS, demoActive } from '@/api/demoStream'
 import { useConversationStore } from '@/store/conversation'
 import { useAiModel } from '@/composables/useAiModel'
 import { useConversationChat } from '@/composables/useConversationChat'
+import { useHoverNone } from '@/composables/useHoverNone'
+
+// 复测⑤(批5a):侧栏收展——按钮在本组件标题行最左,CvSidebar 依 sidebarCollapsed 完全收起
+interface Props {
+  sidebarCollapsed?: boolean
+}
+const props = withDefaults(defineProps<Props>(), { sidebarCollapsed: false })
+const emit = defineEmits<{ 'toggle-sidebar': [] }>()
 
 const store = useConversationStore()
 const { modelList } = useAiModel()
+const router = useRouter()
+// 移动端做全 A1(2026-11-26):触屏(无悬停能力)下关闭顶栏悬停提示气泡——触屏没有「移开」动作,
+// 气泡弹出后盖在抽屉/内容上不消失。文字说明不丢:同步挪到图标 aria-label 供读屏
+const isTouchOnly = useHoverNone()
+
+// F4 总结落档(夜循环试点①):入口在标题行;模型展示名用于落档 frontmatter
+// (computed 中转 store ref,同下方 messages/title 惯例)
+const archiveVisible = ref(false)
+const session = computed(() => store.currentSession)
+const activeModelKey = computed(() => store.currentModelKey)
+// 演示态显示「演示模式（预置内容）」(验收修改第10条):落档文档头的 model 字段经此传入,
+// 预置内容不署真实模型名;真实态照旧显示下拉选中模型的展示名
+const currentModel = computed(() =>
+  demoActive.value
+    ? '演示模式（预置内容）'
+    : modelList.value.find(item => item.modelKey === activeModelKey.value)?.label ||
+      activeModelKey.value
+)
+// 访客模型 label 形如「供应商名｜模型名」,取前段作 provider;内置模型无供应商;演示态不署供应商
+const currentProvider = computed(() => {
+  if (demoActive.value) return ''
+  const item = modelList.value.find(i => i.modelKey === activeModelKey.value)
+  return item?.label.includes('｜') ? item.label.split('｜')[0] : ''
+})
 
 const {
   inputText,
@@ -23,51 +57,148 @@ const {
 } = useConversationChat(store)
 
 const messages = computed(() => store.currentSession.messages || [])
-const title = computed(() => store.currentSession.title || '新会话（New Chat Session）')
-// 问候语只在内置出厂模型上定义;访客自配模型无 greeting,回落空串(消息窗口按空处理)
-const greeting = computed(
-  () => modelList.value.find(item => item.modelKey === store.currentModelKey)?.greeting || ''
-)
+// 复测⑥:新会话标题 fallback 去英文括号(无信息量)
+const title = computed(() => store.currentSession.title || '新会话')
+// 演示态返回空值让级联选择器显示占位文案「演示模式 · 预置回复」(验收修改第10条);
+// 真实态照旧。第五轮小修第5条:演示态点选拦截在 CvInputTools 本地(提示+清回显),
+// 不外抛不落库——这里的 setter 演示态收不到,会话里记的模型与落档文档头都不变
 const modelKey = computed({
-  get: () => store.currentModelKey,
+  get: () => (demoActive.value ? '' : store.currentModelKey),
   set: (key: string) => store.updateModelKey(key),
 })
 
 const deleteChatMessage = (idx: number) => store.deleteMessage(idx)
+// 临时对话入口演示态隐藏(验收修改第8条):isTemporary 标记只写不读,入口留着会误导访客;真实场景不动
 const onTemporaryChat = () => store.onTemporarySession()
 const newSession = () => store.openEmptySession()
+// 演示模式示例问题:走正常发送链路(inputText→sendMessage),流式渲染与中断复用现有逻辑;
+// 在当前会话直接发送,不另开会话(复验补修E2 撤销验收修改第11条——用户看过效果后定的:
+// 各示例各开一会话反而打散上下文;预置会话标题已带「示例：」前缀,无同名会话顾虑)
+const askDemoQuestion = (question: string) => {
+  if (isStreaming.value) return
+  inputText.value = question
+  sendMessage()
+}
+
+// 七之二(2026-11-26):建议问题胶囊层——当前会话问过的不再显示。判断依据=当前会话用户消息里
+// 有同样内容(trim 后精确匹配),不另存状态:发出后消息落库即消失,刷新后消息仍在仍不显示,
+// 换会话/开新会话全部重现;预置会话自带的问题同样被滤掉。将来的 AI 推荐追问沿用同一条规则
+const askedSet = computed(() => {
+  const set = new Set<string>()
+  for (const message of messages.value) {
+    if (message.role === 'user' && message.content) set.add(message.content.trim())
+  }
+  return set
+})
+const suggestQuestions = computed(() =>
+  DEMO_QUESTIONS.map(item => item.question).filter(question => !askedSet.value.has(question))
+)
+// 胶囊列展开/收起(第三轮小修第5条状态提升):收展小胶囊挪到 CvInputTools 浮层控制行、
+// 与「回到底部」同排,状态收拢到本组件统一持有;初值沿用原口径——窄屏(≤768)默认收起、宽屏默认展开,
+// 只在初始化时按断点定,之后完全尊重手动切换
+const NARROW_QUERY = '(max-width: 768px)'
+const suggestExpanded = ref(
+  typeof window !== 'undefined' && window.matchMedia
+    ? !window.matchMedia(NARROW_QUERY).matches
+    : true
+)
+// 回底按钮可见性:CvMessages 上报「用户上滚了」,控制行经 showBack 传入(第5条)
+const messagesScrolledUp = ref(false)
+const messagesRef = useTemplateRef<{ backToBottom: () => void }>('messagesRef')
+const onBackToBottom = () => {
+  messagesRef.value?.backToBottom()
+}
+// 防遮挡(七之二起,第四轮小修第3条改口径):聊天区有消息且胶囊层还在时,末条消息下方恒留 48px
+// ——展开/收起两边一致,内容高度不随收展变化,切换时视图不跳;留位块在滚动内容里
+// (第三轮第7条),上滚浏览无白带;层不存在(问题问完)留位随之消失
+const needReserve = computed(() => messages.value.length > 0 && suggestQuestions.value.length > 0)
 </script>
 
 <template>
   <basic-layout direction="vertical" class="cv-panel">
     <header class="cv-panel__header">
+      <!-- 复测⑤:侧栏收展按钮(标题最左,二态图标);展开=Fold 收起 / 收起=Expand 展开 -->
+      <!-- A1:触屏下禁用悬停气泡(isTouchOnly),说明文字挪 aria-label;A2:触屏下点击区放大到 44×44(样式) -->
+      <el-tooltip
+        :content="props.sidebarCollapsed ? '展开会话列表' : '收起会话列表'"
+        :disabled="isTouchOnly"
+      >
+        <el-icon
+          class="cv-panel__action"
+          :aria-label="props.sidebarCollapsed ? '展开会话列表' : '收起会话列表'"
+          @click="emit('toggle-sidebar')"
+        >
+          <Fold v-if="!props.sidebarCollapsed" />
+          <Expand v-else />
+        </el-icon>
+      </el-tooltip>
       <h1 class="cv-panel__title">{{ title }}</h1>
+      <!-- 第五轮小修第4条:「演示模式」与「重新检测后端」两标签撤出会话页标题栏(手机上曾把标题挤到
+           只剩 18px)——前者挪会话列表标题旁(CvSidebar),后者挪设置页页头(AiProvider);本栏只留标题+动作 -->
       <div class="cv-panel__actions">
-        <el-tooltip content="临时对话">
-          <el-icon class="cv-panel__action" @click="onTemporaryChat"><Clock /></el-icon>
+        <el-tooltip content="总结落档" :disabled="isTouchOnly">
+          <el-icon
+            class="cv-panel__action"
+            :class="{ 'is-disabled': !messages.length }"
+            aria-label="总结落档"
+            @click="messages.length && (archiveVisible = true)"
+          >
+            <Download />
+          </el-icon>
         </el-tooltip>
-        <el-tooltip content="开启新对话">
-          <el-icon class="cv-panel__action" @click="newSession"><Plus /></el-icon>
+        <el-tooltip content="文件管理" :disabled="isTouchOnly">
+          <el-icon class="cv-panel__action" aria-label="文件管理" @click="router.push('/files')"
+            ><FolderOpened
+          /></el-icon>
+        </el-tooltip>
+        <!-- 临时对话:演示态隐藏(验收修改第8条,isTemporary 只写不读入口无意义);真实场景保留 -->
+        <el-tooltip v-if="!demoActive" content="临时对话" :disabled="isTouchOnly">
+          <el-icon class="cv-panel__action" aria-label="临时对话" @click="onTemporaryChat"
+            ><Clock
+          /></el-icon>
+        </el-tooltip>
+        <el-tooltip content="开启新对话" :disabled="isTouchOnly">
+          <el-icon class="cv-panel__action" aria-label="开启新对话" @click="newSession"
+            ><ChatDotRound
+          /></el-icon>
         </el-tooltip>
       </div>
     </header>
+    <!-- 第四轮第3条:needReserve=胶囊层还在+有消息时,末条消息下方恒留 48px(收展一致,切换视图不跳) -->
     <cv-messages
+      ref="messagesRef"
+      class="cv-panel__messages"
       :messages="messages"
-      :greeting="greeting"
       :is-streaming="isStreaming"
       :stream-text="streamText"
       :stream-reasoning="streamReasoning"
       :error-msg="errorMsg"
+      :bottom-reserve="needReserve"
       @retry="retryMessage"
       @delete-message="deleteChatMessage"
+      @scrolled-up-change="messagesScrolledUp = $event"
     />
     <cv-input-tools
       v-model:input-text="inputText"
       v-model:model-key="modelKey"
       :is-streaming="isStreaming"
       :model-list="modelList"
+      :suggest-questions="suggestQuestions"
+      :expanded="suggestExpanded"
+      :show-back="messagesScrolledUp"
       @send="sendMessage"
       @stop-streaming="stopStreaming"
+      @ask="askDemoQuestion"
+      @back="onBackToBottom"
+      @toggle-expand="suggestExpanded = !suggestExpanded"
+    />
+    <!-- F4 总结落档(夜循环试点①):入口图标在标题行 -->
+    <archive-dialog
+      v-model:model-value="archiveVisible"
+      :session="session"
+      :model-key="activeModelKey"
+      :model-label="currentModel"
+      :provider-label="currentProvider"
     />
   </basic-layout>
 </template>
@@ -100,6 +231,38 @@ const newSession = () => store.openEmptySession()
 
     &:hover {
       color: var(--el-color-primary);
+    }
+  }
+
+  // 手机窄屏(验收修改第4条,两态生效):标题可收缩省略,防一字一行;动作区收距。
+  // 第五轮小修第4条起标题栏再无标签,标题不再被挤,省略兜底保留(超长会话名仍需要)
+  @media (width <= 768px) {
+    &__header {
+      padding: 10px 12px;
+    }
+
+    &__title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      font-size: 17px;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    &__actions {
+      gap: 8px;
+    }
+  }
+
+  // 触屏点击区(移动端做全 A2,2026-11-26,仅触屏):图标可点区域放大到 ≥44×44(iOS HIG 触达标准),
+  // 图标本身仍 18px 不变;电脑端鼠标精准,保持原尺寸不占空间
+  @media (hover: none) {
+    &__action {
+      min-width: 44px;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
     }
   }
 }
