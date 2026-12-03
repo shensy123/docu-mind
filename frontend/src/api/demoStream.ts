@@ -84,6 +84,14 @@ const NO_BACKEND_STATUSES = [404, 502, 503]
 const fetchProbeStatus = async (): Promise<number | null> => {
   try {
     const response = await fetch('/api/sessions')
+    // 真实 bff 的 GET /sessions 固定返回 res.json(...)；
+    // 若静态托管误将 /api/* 回退到 index.html 会返 200 text/html，等价无后端(404)
+    if (response.ok) {
+      const contentType = response.headers.get('content-type') || ''
+      if (!contentType.toLowerCase().includes('application/json')) {
+        return 404
+      }
+    }
     return response.status
   } catch {
     return null
